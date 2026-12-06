@@ -45,9 +45,11 @@ def test_test_split_is_frozen(settings):
     assert digest == FROZEN_TEST_SHA256, "the frozen test split changed: add new questions to dev instead"
 
 
-def test_gold_ids_exist(qa, entity_kb, gazetteer):
+def test_gold_ids_exist(qa, entity_kb, gazetteer, settings):
+    from rag_core.kb.college import build_college_facts, load_college
+
     _, _, facts = entity_kb
-    fact_ids = {f.fact_id for f in facts}
+    fact_ids = {f.fact_id for f in facts} | {f.fact_id for f in build_college_facts(load_college(settings.paths.college_yaml))}
     known = {e.canonical_id for e in gazetteer.entries}
     for q in qa:
         assert set(q.gold_fact_ids) <= fact_ids, q.id

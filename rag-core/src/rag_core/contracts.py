@@ -31,10 +31,11 @@ class Intent(StrEnum):
     EVENT_INFO = "event_info"  # seminars, workshops, fests, guest lectures
     FACILITY_INFO = "facility_info"  # wifi, drinking water, printing, lift, canteen, waiting area
     CONTACT_INFO = "contact_info"  # email / phone of X or an office
+    COLLEGE_INFO = "college_info"  # fees, admissions, hostel, scholarships, campus address: from the university website
     GREETING = "greeting"
     SMALLTALK_OR_THANKS = "smalltalk_or_thanks"  # thanks, bye, who are you
     ESCALATE_TO_HUMAN = "escalate_to_human"  # I want to talk to a person
-    OUT_OF_SCOPE = "out_of_scope"  # weather, fees, admissions, anything not about this floor
+    OUT_OF_SCOPE = "out_of_scope"  # weather, news, homework, placements, anything not about this floor or college
 
 
 class EntityType(StrEnum):

@@ -56,7 +56,7 @@ Unknown fields at the top level are rejected with HTTP 422, and so is an empty q
 | `confidence` | `float` 0-1 | Confidence that the answer is correct and grounded. |
 | `escalate` | `bool` | `true` ⇒ the UI should offer the human receptionist. |
 | `escalate_reason` | `str \| null` | Set exactly when `escalate` is true. Codes below. |
-| `intent` / `intent_confidence` | `str`, `float` 0-1 | One of the 13 intents (`find_person`, `person_availability`, `find_by_subject`, `find_room`, `schedule_query`, `programme_info`, `event_info`, `facility_info`, `contact_info`, `greeting`, `smalltalk_or_thanks`, `escalate_to_human`, `out_of_scope`). |
+| `intent` / `intent_confidence` | `str`, `float` 0-1 | One of the 14 intents (`find_person`, `person_availability`, `find_by_subject`, `find_room`, `schedule_query`, `programme_info`, `event_info`, `facility_info`, `contact_info`, `college_info`, `greeting`, `smalltalk_or_thanks`, `escalate_to_human`, `out_of_scope`). |
 | `entities` | list of `{type, text, canonical_id, score}` | What the question mentioned. `canonical_id` is `<type>:<slug>` (`faculty:deepa-v-jose`, `room:877`, `course:ml`, `day:friday`, `time:14:00`; from the campus sheet `facility:washroom` (any washroom), `facility:lab:<slug>` (one place), `event:seminar`, `event:<yyyy-mm-dd>:<slug>`) or `null` when the mention was recognised but not linked (an unknown name, a room not in the KB, a facility or event kind with no verified campus data, or an **ambiguous** name). Navigation resolves `room:` ids to the map; a place's room is in its fact (`sources`). |
 | `sources` | list of `fact_id` | The KB facts the answer cites (`faculty:nisha-varghese:location`, `room:874`). Empty for greetings and for the safe "can't verify" message. |
 | `latency_ms` | `{nlu, retrieval, generation, scoring, total}` | Wall time per stage in ms. |
@@ -66,7 +66,8 @@ Escalation reasons:
 | `escalate_reason` | when | what the visitor hears |
 |---|---|---|
 | `user_requested` | The visitor asked for a person. | "Of course. Please speak to the receptionist at the desk..." |
-| `out_of_scope` | Fees, admissions, hostel, weather, ... | "I can only help with faculty, rooms, timetables and consultation hours..." |
+| `college_info` | Fees, admissions, hostel, scholarships, library, exams, campus address | Statements from the university website (`data/raw/college_info.yaml`), each ending "This is from the university website and may change, so please confirm with the office." Escalates `not_in_kb` when the website facts don't cover it. |
+| `out_of_scope` | Weather, news, homework, placements, ... | "I can only help with faculty, rooms, timetables and consultation hours..." |
 | `not_in_kb` | The facts don't hold the answer: no phone numbers anywhere, an email or consultation hours not listed, classroom/lab/event/facility data that doesn't exist yet, a person or room not in the KB. | A polite sentence saying what isn't available. For a person whose name only partly matches a faculty member ("Dr John Mathew" vs Dr Tegil J John) it adds "Did you mean Dr Tegil J John?" and gives **no** facts about that person. |
 | `grounding_failed` | The generated answer stated something the cited facts don't support, cited a fact that wasn't retrieved, or answered about a different person than the one asked for. The answer is discarded. | "I'm sorry, I can't verify that. Please check with the receptionist at the desk." |
 | `ambiguous_entity` | Several people match and no clarifying question could be asked. | The safe message. |
@@ -108,11 +109,11 @@ Response:
 ```json
 {
   "answer": "Dr Nisha Varghese's office is room 874, Central Block, Eighth Floor, here on this floor.",
-  "confidence": 0.95,
+  "confidence": 0.948,
   "escalate": false,
   "escalate_reason": null,
   "intent": "find_person",
-  "intent_confidence": 1.0,
+  "intent_confidence": 0.989,
   "entities": [
     {
       "type": "faculty",
@@ -153,11 +154,11 @@ Response:
 ```json
 {
   "answer": "On Friday, Dr Deepa V Jose's consultation hours are 1:45 pm to 3:45 pm. They have classes that day starting at 7:30 am, 9:45 am and 2:45 pm.",
-  "confidence": 0.949,
+  "confidence": 0.926,
   "escalate": false,
   "escalate_reason": null,
   "intent": "person_availability",
-  "intent_confidence": 0.993,
+  "intent_confidence": 0.882,
   "entities": [
     {
       "type": "faculty",
@@ -204,11 +205,11 @@ Response:
 ```json
 {
   "answer": "Dr Ashwini Patil is not on this floor. Their office is in Block II, First Floor, room 607A. They share this office with Dr Manasa N Kulkarni and Dr Nizar Banu P K.",
-  "confidence": 0.948,
+  "confidence": 0.94,
   "escalate": false,
   "escalate_reason": null,
   "intent": "find_person",
-  "intent_confidence": 0.991,
+  "intent_confidence": 0.948,
   "entities": [
     {
       "type": "faculty",
@@ -248,11 +249,11 @@ Response:
 ```json
 {
   "answer": "I'm sorry, I can't verify a phone number for Dr Nisha Varghese. Their listed email is nisha.varghese@christuniversity.in. Please check with the receptionist at the desk.",
-  "confidence": 0.781,
+  "confidence": 0.74,
   "escalate": true,
   "escalate_reason": "not_in_kb",
   "intent": "contact_info",
-  "intent_confidence": 0.902,
+  "intent_confidence": 0.701,
   "entities": [
     {
       "type": "faculty",
@@ -292,11 +293,11 @@ Response:
 ```json
 {
   "answer": "I found more than one person who matches Dr George: Dr Jossy P George or Dr Naived George Eapen. Which one do you mean?",
-  "confidence": 0.799,
+  "confidence": 0.789,
   "escalate": false,
   "escalate_reason": null,
   "intent": "find_person",
-  "intent_confidence": 0.994,
+  "intent_confidence": 0.945,
   "entities": [
     {
       "type": "faculty",

@@ -47,10 +47,11 @@ INTENT_DESCRIPTIONS: dict[Intent, str] = {
     Intent.EVENT_INFO: "events, seminars, workshops, guest lectures, fests, club meetings",
     Intent.FACILITY_INFO: "amenities: wifi, drinking water, printing, lift, canteen, charging, waiting area",
     Intent.CONTACT_INFO: "email, phone or other contact details of a faculty member or office",
+    Intent.COLLEGE_INFO: "the university as a whole: fees, admissions, hostel, scholarships, library, exams, campus address",
     Intent.GREETING: "a greeting only (hi, hello, good morning, namaste)",
     Intent.SMALLTALK_OR_THANKS: "thanks, goodbye, or chat about the assistant itself",
     Intent.ESCALATE_TO_HUMAN: "the visitor asks to talk to a human, the receptionist or staff",
-    Intent.OUT_OF_SCOPE: "anything not about this floor: weather, fees, admissions, hostel, news, homework",
+    Intent.OUT_OF_SCOPE: "anything not about this floor or the college: weather, news, homework, restaurants",
 }
 
 

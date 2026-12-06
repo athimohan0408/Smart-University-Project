@@ -1,0 +1,408 @@
+# Facts copied from the official CHRIST (Deemed to be University) website for the 8th-floor receptionist (kb/college.py).
+# Every entry is a statement from the page in its `source`, numbers exactly as written. Fees, dates and contacts
+# change every year: re-collect before each admission season. Collected 2026-12-05.
+verified_by: "christuniversity.in (official website)"
+retrieved_on: 2026-12-05
+facts:
+  # ---------------- Department of Computer Science (Bangalore Central Campus) ----------------
+  - id: dept-cs-programmes
+    topic: programme
+    subject: "Department of Computer Science"
+    text: "The Department of Computer Science lists these programmes: BSc Computer Science with Mathematics, BSc Computer Science with Statistics, BCA, BSc Computer Science, Maths, Electronics, BSc Computer Science, Maths, Statistics, MSc AI and Machine Learning, MCA, MSc Computer Science and Applications, and PhD in Computer Science."
+    source: "https://christuniversity.in/departments/main-campus/school-of-sciences/computer-science"
+  - id: dept-cs-history
+    topic: programme
+    subject: "Department of Computer Science"
+    text: "The Department of Computer Science was established in the year 1990."
+    source: "https://christuniversity.in/departments/main-campus/school-of-sciences/computer-science"
+  - id: dept-cs-hod
+    topic: contact
+    subject: "Department of Computer Science"
+    text: "The Head of the Department of Computer Science is Dr Rupali Sunil Wagh, email hod.computerscience@christuniversity.in."
+    source: "https://christuniversity.in/departments/main-campus/school-of-sciences/computer-science"
+
+  # MSc AI & ML (2 years)
+  - id: programme-msc-aiml
+    topic: programme
+    subject: "Master of Science (Artificial Intelligence and Machine Learning)"
+    text: "The Master of Science in Artificial Intelligence and Machine Learning is a 2-year postgraduate day-scholar programme at Bangalore Central Campus, offered by the Department of Computer Science. Applications are open from 15 October 2026 until 6 December 2026, 11:45 pm."
+    source: "https://christuniversity.in/courses/NjIx"
+  - id: eligibility-msc-aiml
+    topic: admissions
+    subject: "Master of Science (Artificial Intelligence and Machine Learning)"
+    text: "For the MSc in AI and Machine Learning you need 50% marks in a BCA, or a BSc or Engineering degree in Computer Science, IT, Computer Technology, or Data Science, Machine Learning or Data Analytics, with Mathematics or Statistics studied. Final-year students writing exams March to June 2027 may apply."
+    source: "https://christuniversity.in/courses/NjIx"
+  - id: fees-msc-aiml
+    topic: fees
+    subject: "Master of Science (Artificial Intelligence and Machine Learning)"
+    text: "The MSc in AI and Machine Learning fee is 2,45,000 INR per year for Karnataka, 2,65,000 INR for other Indian states and 3,45,000 INR for NRI, for each of the 2 years, plus a non-refundable admission registration fee of INR 8000. The page labels this Fee Structure 2027."
+    source: "https://christuniversity.in/courses/NjIx"
+  - id: fees-msc-aiml-intl
+    topic: fees
+    subject: "Master of Science (Artificial Intelligence and Machine Learning)"
+    text: "For international students, the MSc in AI and Machine Learning fee per year is 3,650 USD for OCI, 4,900 USD for SAARC, Africa, PIO and ASEAN, and 5,500 USD for other foreign nationals."
+    source: "https://christuniversity.in/courses/NjIx"
+
+  # MSc AI & ML (One Year PG)
+  - id: programme-msc-aiml-1yr
+    topic: programme
+    subject: "Master of Science (Artificial Intelligence and Machine Learning) (One Year PG)"
+    text: "The one-year Master of Science in Artificial Intelligence and Machine Learning is a 1-year postgraduate programme at Bangalore Central Campus, Department of Computer Science. Applications are open from 15 October 2026 until 6 December 2026, 11:45 pm."
+    source: "https://christuniversity.in/courses/OTU1"
+  - id: eligibility-msc-aiml-1yr
+    topic: admissions
+    subject: "Master of Science (Artificial Intelligence and Machine Learning) (One Year PG)"
+    text: "The one-year MSc in AI and Machine Learning needs a pass in a 4-year UG Honours degree with 50% aggregate: BE or BTech in Data Science, Computer Science or AI and ML, or BCA Honours or BSc Honours in Data Science, Data Analytics or Computer Science."
+    source: "https://christuniversity.in/courses/OTU1"
+  - id: fees-msc-aiml-1yr
+    topic: fees
+    subject: "Master of Science (Artificial Intelligence and Machine Learning) (One Year PG)"
+    text: "The one-year MSc in AI and Machine Learning fee is 2,45,000 INR for Karnataka, 2,65,000 INR for other Indian states, 3,45,000 INR for NRI, 3,650 USD for OCI, 4,900 USD for SAARC, Africa, PIO and ASEAN, and 5,500 USD for other foreign nationals. The page labels this Fee Structure 2027."
+    source: "https://christuniversity.in/courses/OTU1"
+
+  # MCA
+  - id: programme-mca
+    topic: programme
+    subject: "Master of Computer Applications (MCA)"
+    text: "The Master of Computer Applications, MCA, is a 2-year postgraduate day-scholar programme at Bangalore Central Campus, Department of Computer Science. Applications were open from 1 August 2026 until 25 November 2026, 11:45 pm."
+    source: "https://christuniversity.in/courses/NTA="
+  - id: eligibility-mca
+    topic: admissions
+    subject: "Master of Computer Applications (MCA)"
+    text: "For MCA you need an undergraduate degree with at least 50% aggregate. Applicants from non-Computer Science backgrounds should have studied Mathematics, Computer Science or Business Mathematics at Pre-University or degree level. Final-year students writing exams March to June 2027 may apply."
+    source: "https://christuniversity.in/courses/NTA="
+  - id: fees-mca
+    topic: fees
+    subject: "Master of Computer Applications (MCA)"
+    text: "The MCA fee is 2,42,000 INR per year for Karnataka, 2,62,000 INR for other Indian states and 3,42,000 INR for NRI, for each of the 2 years, plus a non-refundable admission registration fee of INR 8000. The page labels this Fee Structure 2027."
+    source: "https://christuniversity.in/courses/NTA="
+  - id: fees-mca-intl
+    topic: fees
+    subject: "Master of Computer Applications (MCA)"
+    text: "For international students, the MCA fee per year is 3,625 USD for OCI, 4,900 USD for SAARC, Africa, PIO and ASEAN, and 5,500 USD for other foreign nationals."
+    source: "https://christuniversity.in/courses/NTA="
+  - id: selection-mca
+    topic: admissions
+    subject: "Master of Computer Applications (MCA)"
+    text: "At Bangalore Central Campus, MCA selection has an Entrance Test, Skill Assessment, Micro Presentation and Personal Interview."
+    source: "https://christuniversity.in/uploads/userfiles/file/ADMISSIONS/2027/BCC/1%20BCC%20PG%20ET%20DETAILS%202027-NEW-I(1).pdf"
+
+  # MSc Computer Science and Applications
+  - id: programme-msc-csa
+    topic: programme
+    subject: "Master of Science Computer Science and Applications"
+    text: "The Master of Science in Computer Science and Applications is a 2-year postgraduate programme at Bangalore Central Campus, Department of Computer Science. It is designed for working professionals, with weekend classes. Applications are open from 15 October 2026 until 6 December 2026, 11:45 pm."
+    source: "https://christuniversity.in/courses/NTQ="
+  - id: eligibility-msc-csa
+    topic: admissions
+    subject: "Master of Science Computer Science and Applications"
+    text: "The MSc in Computer Science and Applications needs a UG degree with at least 50%, and either a Computer Science or Computer Applications degree while working in the software, IT or ITES industry, or a Science or Engineering degree with 3 years work experience in software or IT."
+    source: "https://christuniversity.in/courses/NTQ="
+  - id: fees-msc-csa
+    topic: fees
+    subject: "Master of Science Computer Science and Applications"
+    text: "The MSc in Computer Science and Applications fee is 1,00,000 INR per year for Karnataka, 1,20,000 INR for other Indian states, 1,80,000 INR for NRI, 1,950 USD for OCI, 3,500 USD for SAARC, Africa, PIO and ASEAN, and 4,000 USD for other foreign nationals. Page label: Fee Structure 2027."
+    source: "https://christuniversity.in/courses/NTQ="
+
+  # BCA
+  - id: programme-bca
+    topic: programme
+    subject: "Bachelor of Computer Applications (BCA/Honours/Honours with research)"
+    text: "The Bachelor of Computer Applications, BCA, Honours or Honours with research, is listed as a 4-year undergraduate programme at Bangalore Central Campus, Department of Computer Science. Applications were open from 1 August 2026 until 25 November 2026, 11:45 pm."
+    source: "https://christuniversity.in/courses/NTc2"
+  - id: eligibility-bca
+    topic: admissions
+    subject: "Bachelor of Computer Applications (BCA/Honours/Honours with research)"
+    text: "For BCA you need a pass at the plus-two level, such as Karnataka PUC, ISC, CBSE, NIOS or a State Board. Candidates writing plus-two exams in March to May 2027 may apply with their class 10 and 11 marks."
+    source: "https://christuniversity.in/courses/NTc2"
+  - id: fees-bca
+    topic: fees
+    subject: "Bachelor of Computer Applications (BCA/Honours/Honours with research)"
+    text: "The BCA fee is 1,81,000 INR per year for Karnataka, 2,01,000 INR for other Indian states and 2,81,000 INR for NRI, shown for years 1 to 3, plus a non-refundable admission registration fee of INR 8000. The page labels this Fee Structure 2026."
+    source: "https://christuniversity.in/courses/NTc2"
+  - id: fees-bca-intl
+    topic: fees
+    subject: "Bachelor of Computer Applications (BCA/Honours/Honours with research)"
+    text: "For international students, the BCA fee per year is 3,000 USD for OCI, 3,700 USD for SAARC, Africa, PIO and ASEAN, and 4,300 USD for other foreign nationals."
+    source: "https://christuniversity.in/courses/NTc2"
+  - id: selection-bca
+    topic: admissions
+    subject: "Bachelor of Computer Applications (BCA/Honours/Honours with research)"
+    text: "At Bangalore Central Campus, BCA selection has an Entrance Test, Skill Assessment, Micro Presentation and Personal Interview."
+    source: "https://christuniversity.in/uploads/userfiles/file/ADMISSIONS/2027/BCC/1%20BCC%20UG%20ET%20DETAILS%202027-NEW-I.pdf"
+
+  # BSc Computer Science, Mathematics
+  - id: programme-bsc-cs-maths
+    topic: programme
+    subject: "Bachelor of Science (Computer Science, Mathematics/Honours/Honours with Research)"
+    text: "The BSc in Computer Science and Mathematics, Honours or Honours with Research, is listed as a 4-year undergraduate programme at Bangalore Central Campus, Department of Computer Science. Applications are open from 15 October 2026 until 6 December 2026, 11:45 pm."
+    source: "https://christuniversity.in/courses/NTgx"
+  - id: eligibility-bsc-cs-maths
+    topic: admissions
+    subject: "Bachelor of Science (Computer Science, Mathematics/Honours/Honours with Research)"
+    text: "For the BSc in Computer Science and Mathematics you need a pass at the plus-two level from a recognised Indian board, and Mathematics at Class 12 is compulsory. Candidates writing final exams in March to May 2027 may also apply."
+    source: "https://christuniversity.in/courses/NTgx"
+  - id: fees-bsc-cs-maths
+    topic: fees
+    subject: "Bachelor of Science (Computer Science, Mathematics/Honours/Honours with Research)"
+    text: "The BSc in Computer Science and Mathematics fee is 99,000 INR per year for Karnataka, 1,19,000 INR for other Indian states, 1,77,000 INR for NRI, 1,900 USD for OCI, 2,200 USD for SAARC, Africa, PIO and ASEAN, and 2,500 USD for other foreign nationals. Page label: Fee Structure 2027."
+    source: "https://christuniversity.in/courses/NTgx"
+
+  # BSc Computer Science, Statistics
+  - id: programme-bsc-cs-stats
+    topic: programme
+    subject: "Bachelor of Science (Computer Science, Statistics/Honours/Honours with Research)"
+    text: "The BSc in Computer Science and Statistics, Honours or Honours with Research, is listed as a 4-year undergraduate programme at Bangalore Central Campus, Department of Computer Science. Applications are open from 15 October 2026 until 6 December 2026, 11:45 pm."
+    source: "https://christuniversity.in/courses/NTkz"
+  - id: eligibility-bsc-cs-stats
+    topic: admissions
+    subject: "Bachelor of Science (Computer Science, Statistics/Honours/Honours with Research)"
+    text: "For the BSc in Computer Science and Statistics you need a pass at the plus-two level from a recognised Indian board, having studied Computer Science, Mathematics or Statistics at Class 12. Candidates writing final exams in March to May 2027 may also apply."
+    source: "https://christuniversity.in/courses/NTkz"
+  - id: fees-bsc-cs-stats
+    topic: fees
+    subject: "Bachelor of Science (Computer Science, Statistics/Honours/Honours with Research)"
+    text: "The BSc in Computer Science and Statistics fee is 99,000 INR per year for Karnataka, 1,19,000 INR for other Indian states, 1,77,000 INR for NRI, 1,900 USD for OCI, 2,200 USD for SAARC, Africa, PIO and ASEAN, and 2,500 USD for other foreign nationals. Page label: Fee Structure 2027."
+    source: "https://christuniversity.in/courses/NTkz"
+  - id: selection-bsc-cs
+    topic: admissions
+    subject: "BSc Computer Science with Mathematics or Statistics"
+    text: "At Bangalore Central Campus, the BSc Computer Science with Mathematics and BSc Computer Science with Statistics programmes have no entrance test; selection is by Skill Assessment, Micro Presentation and Personal Interview."
+    source: "https://christuniversity.in/uploads/userfiles/file/ADMISSIONS/2027/BCC/2%20BCC%20UG%20NONET%20DETAILS%202027.pdf"
+  - id: merit-scholarship-bsc-cs
+    topic: scholarship
+    subject: "Merit Scholarship 2027-28"
+    text: "BSc Computer Science with Mathematics and BSc Computer Science with Statistics are listed for the Merit Scholarship, of up to a 50% fee waiver, for students with outstanding academic performance. Science programmes contact: scholarship.science@christuniversity.in."
+    source: "https://christuniversity.in/admission/merit-scholarship-2026"
+
+  # PhD Computer Science
+  - id: programme-phd-cs
+    topic: programme
+    subject: "Doctor of Philosophy (PhD) in Computer Science"
+    text: "The PhD in Computer Science is offered at Bangalore Central Campus by the Department of Computer Science. Applications were open from 1 August 2025 until 29 November 2026."
+    source: "https://christuniversity.in/courses/NDc="
+  - id: eligibility-phd-cs
+    topic: admissions
+    subject: "Doctor of Philosophy (PhD) in Computer Science"
+    text: "PhD minimum eligibility is a pass with at least 55% in the postgraduate programme in the discipline. Selection includes an Entrance Test, Skill Assessment, Research Proposal Presentation and a Personal Interview; UGC-NET, CSIR-NET, SLET, GATE qualifiers, among others, are exempt from the entrance test."
+    source: "https://christuniversity.in/courses/NDc="
+  - id: fees-phd-cs
+    topic: fees
+    subject: "Doctor of Philosophy (PhD) in Computer Science"
+    text: "The PhD in Computer Science year 1 fee is 90,000 INR for Indian nationals, full-time or part-time, 1200 USD for SAARC, Africa, PIO, OCI and ASEAN, and 1300 USD for other foreign nationals, plus an INR 8000 admission registration fee. Page label: Fee Structure 2026."
+    source: "https://christuniversity.in/courses/NDc="
+
+  # PhD Artificial Intelligence
+  - id: programme-phd-ai
+    topic: programme
+    subject: "Doctor of Philosophy (Artificial Intelligence)"
+    text: "The Doctor of Philosophy in Artificial Intelligence is offered at Bangalore Central Campus, Department of Computer Science. Applications were open from 1 August 2025 until 29 November 2026."
+    source: "https://christuniversity.in/courses/OTQ1"
+  - id: fees-phd-ai
+    topic: fees
+    subject: "Doctor of Philosophy (Artificial Intelligence)"
+    text: "The PhD in Artificial Intelligence year 1 fee is 90,000 INR for Indian nationals, full-time or part-time, 1200 USD for SAARC, Africa, PIO, OCI and ASEAN, and 1300 USD for other foreign nationals, plus an INR 8000 admission registration fee. Page label: Fee Structure 2026."
+    source: "https://christuniversity.in/courses/OTQ1"
+
+  # Common fee rules
+  - id: fees-registration-and-payment
+    topic: fees
+    subject: "Admission registration fee and payment timing"
+    text: "The admission registration fee is INR 8000, or US $100 for foreign nationals, PIO and OCI, and is non-refundable. The first-year fee is paid immediately after admission is confirmed; later years are due on or before 15th March."
+    source: "https://christuniversity.in/courses/NjIx"
+  - id: fees-karnataka-rule
+    topic: fees
+    subject: "Karnataka and Indian fee categories"
+    text: "To claim the Karnataka or Indian category fee, candidates should have studied the last 7 years in Karnataka or India. The Karnataka domicile fee shown is the actual fee payable and excludes the scholarship amount."
+    source: "https://christuniversity.in/courses/NjIx"
+
+  # ---------------- Related programmes on Central Campus run by Statistics and Data Science ----------------
+  - id: programme-msc-ds
+    topic: programme
+    subject: "Master of Science (Data Science)"
+    text: "The Master of Science in Data Science at Bangalore Central Campus is a 2-year programme linked to the Department of Statistics and Data Science, not Computer Science. Applications are open from 15 October 2026 until 6 December 2026, 11:45 pm."
+    source: "https://christuniversity.in/courses/NDQ0"
+  - id: fees-msc-ds
+    topic: fees
+    subject: "Master of Science (Data Science)"
+    text: "The MSc Data Science fee is 2,20,000 INR per year for Karnataka, 2,40,000 INR for other Indian states, 3,26,000 INR for NRI, 3,450 USD for OCI, 4,800 USD for SAARC, Africa, PIO and ASEAN, and 5,400 USD for other foreign nationals. Page label: Fee Structure 2027."
+    source: "https://christuniversity.in/courses/NDQ0"
+  - id: eligibility-msc-ds
+    topic: admissions
+    subject: "Master of Science (Data Science)"
+    text: "MSc Data Science needs a UG degree with 50% aggregate: BE or BTech, BSc with Statistics, Mathematics or Computer Science, BSc Data Science or Data Analytics, BCA, or BA, BCom or BBA with Maths, Statistics, Data Science or Computer Science."
+    source: "https://christuniversity.in/courses/NDQ0"
+  - id: programme-msc-ds-1yr
+    topic: programme
+    subject: "Master of Science (Data Science) (One Year PG)"
+    text: "The one-year MSc Data Science at Bangalore Central Campus is linked to the Department of Statistics and Data Science. Its fee is 2,20,000 INR for Karnataka, 2,40,000 INR for other Indian states and 3,26,000 INR for NRI. Page label: Fee Structure 2027."
+    source: "https://christuniversity.in/courses/OTU5"
+  - id: programme-other-ds-central
+    topic: programme
+    subject: "Data Science programmes at Central Campus"
+    text: "Bangalore Central Campus also lists BSc Data Science with Mathematics, BSc Data Science with Statistics, an MSc Data Analytics and AI dual degree with Steinbeis University, Germany, and a PhD in Data Science. These are not Department of Computer Science programmes."
+    source: "https://christuniversity.in/our-programmes/PGP/1"
+
+  # ---------------- Admissions 2027 ----------------
+  - id: admissions-dates-2027-apply
+    topic: admissions
+    subject: "UG and PG Selection Process 2027, Session I"
+    text: "For Selection Process 2027, applications opened online on October 15, 2026. The last day for Entrance Test programmes was November 25, 2026, and for Non Entrance Test programmes it is December 06, 2026, at 17:00 hours."
+    source: "https://christuniversity.in/admission/ugpg-selection-process-dates-2027"
+  - id: admissions-dates-2027-tests
+    topic: admissions
+    subject: "UG and PG Selection Process 2027, Session I"
+    text: "The online Entrance Test is on December 05, 2026. Skill Assessment, Micro Presentation and Personal Interview are December 11 to 13, 2026 for Entrance Test programmes, and December 11 to 12, 2026 for Non Entrance Test programmes."
+    source: "https://christuniversity.in/admission/ugpg-selection-process-dates-2027"
+  - id: admissions-dates-2027-admit-results
+    topic: admissions
+    subject: "UG and PG Selection Process 2027, Session I"
+    text: "Admit cards for the Non Entrance Test selection process release on December 09, 2026 at 23:00 hours. The final selection list will be published on December 21, 2026 at 22:00 hours."
+    source: "https://christuniversity.in/admission/ugpg-selection-process-dates-2027"
+  - id: admissions-apply-online
+    topic: admissions
+    subject: "How to apply"
+    text: "Applications are accepted online only, through https://espro.christuniversity.in/Application/. A 9-digit application number is generated after the application fee is paid; the fee is non-refundable."
+    source: "https://christuniversity.in/admission/pgapplpro2027"
+  - id: admissions-application-fee
+    topic: admissions
+    subject: "Application fee"
+    text: "The application fee varies by programme and is up to INR 1,800. Once submitted, an application cannot be cancelled, and the application fee is non-refundable."
+    source: "https://christuniversity.in/admission/application-queries"
+  - id: admissions-after-selection
+    topic: admissions
+    subject: "Admission after selection"
+    text: "Selected candidates should complete fee payment and admission formalities within 5 working days of results, or as stated on the Offer of Admission Card. Admission needs the student present with at least one parent, original documents, photocopies and two passport-size photos."
+    source: "https://christuniversity.in/admission/2027-ugpgsp"
+  - id: admissions-nri-2027
+    topic: admissions
+    subject: "NRI / International Selection Process 2027"
+    text: "Application forms for the NRI and International Selection Process 2027 are available online from 15 October 2026 onwards."
+    source: "https://christuniversity.in/admission/2027-ugpgsp"
+  - id: admissions-phd-industry-track
+    topic: admissions
+    subject: "PhD Industry - Academia Joint Doctoral Track"
+    text: "The Industry-Academia Joint Doctoral Track offers PhDs in Computer Science and Engineering, Data Science and Computer Science, with a monthly stipend of 50,000 rupees and an annual contingency allowance of 1,00,000 rupees. Its application deadline was 29 November 2026."
+    source: "https://christuniversity.in/admission/phd-admissions-open"
+
+  # ---------------- Contacts ----------------
+  - id: contact-admissions-central
+    topic: contact
+    subject: "Office of Admissions, Bangalore Central Campus"
+    text: "The Office of Admissions at Bangalore Central Campus is on Hosur Road, Bengaluru 560 029. Phone +91 92430 80800 or +91 80 4012 9035. Email selectionprocess@christuniversity.in for Indian candidates, nri.admission@christuniversity.in for NRI, and isc.admission@christuniversity.in for international."
+    source: "https://christuniversity.in/admission/application-queries"
+  - id: contact-admissions-hours
+    topic: contact
+    subject: "Office of Admissions hours"
+    text: "Admissions office hours are Monday to Friday 9:00 AM to 4:00 PM and Saturday 9:00 AM to 12:00 PM. It is closed on third Saturdays, Sundays, official government holidays and during special events."
+    source: "https://christuniversity.in/admission/application-queries"
+  - id: contact-general
+    topic: contact
+    subject: "CHRIST (Deemed to be University) general enquiry"
+    text: "The university's general contact is telephone +91 80 4012 9100 or 9600, fax +91 80 4012 9000, and email mail@christuniversity.in."
+    source: "https://christuniversity.in/bangalore-central-campus"
+  - id: contact-address
+    topic: contact
+    subject: "Postal address"
+    text: "CHRIST (Deemed to be University), Bangalore Central Campus, Hosur Road, Near Dairy Circle, Bangalore, Karnataka 560029. The site footer gives the address as Dharmaram College Post, Hosur Road, Bengaluru 560029."
+    source: "https://christuniversity.in/bangalore-central-campus"
+
+  # ---------------- How to reach ----------------
+  - id: transport-majestic-bus
+    topic: transport
+    subject: "Reaching Central Campus by bus from Majestic"
+    text: "From Kempegowda Bus Stand, Majestic, take bus 365, 353, 168 D, 170, 171A, 171B, 171C, 171 D, 165, 340, 342, 356 or 360B and ask for the Christ University, Devasthana or Dairy Circle stop. Landmark: Dairy Fly-Over. It is about 10 kms."
+    source: "https://christuniversity.in/how-to-reach-christ-university"
+  - id: transport-shivajinagar-bus
+    topic: transport
+    subject: "Reaching Central Campus by bus from Shivaji Nagar"
+    text: "From Shivaji Nagar Bus Stand, take bus 166, which is direct, or 348 D or 368, and ask for the Christ University, Devasthana or Dairy Circle bus stop. Landmark: Dairy Fly-Over."
+    source: "https://christuniversity.in/how-to-reach-christ-university"
+  - id: transport-airport
+    topic: transport
+    subject: "Reaching Central Campus from the airport"
+    text: "The airport is about 42 kms away. Take the Vayu Vajra BIAS-7 bus towards Koramangala and get down at Christ University, about 1.30 hours, or BIAS-5 to Shanti Nagar Bus Station, then a taxi, autorickshaw or bus for 3 kms."
+    source: "https://christuniversity.in/how-to-reach-christ-university"
+
+  # ---------------- Library ----------------
+  - id: library-central-contact
+    topic: library
+    subject: "Central Campus Library (Knowledge Centre)"
+    text: "The Central Campus library, called the Knowledge Centre, is on Hosur Road, Near Dairy Circle, Bangalore 560029. Phone 080 4012 9660 or 9114, email library@christuniversity.in."
+    source: "http://library.christuniversity.in/christ_library/index.php"
+  - id: library-timings
+    topic: library
+    subject: "CHRIST University Library timings"
+    text: "Library timings are Monday to Saturday 8:00 am to 9:00 pm, vacation 8:00 am to 5:00 pm, third Saturday 9:00 am to 6:00 pm, and Sunday 10:00 am to 6:00 pm. Photocopying is available from 9:00 am to 8:00 pm."
+    source: "http://library.christuniversity.in/christ_library/index.php"
+
+  # ---------------- Hostel ----------------
+  - id: hostel-general
+    topic: hostel
+    subject: "Student Accommodation Services"
+    text: "Hostel admission is for one year only; readmission depends on performance, discipline and participation. Mess facility is not available in the residence halls, but students can use the cafeterias and eateries on campus."
+    source: "https://christuniversity.in/hostel/main-campus/hostel-and-dining"
+  - id: hostel-jonas-hall
+    topic: hostel
+    subject: "Jonas Hall (female students), Central Campus"
+    text: "Jonas Hall houses female undergraduate and graduate students on Central Campus. Phone 080 4012 9701. Totals range from 60,000 for six sharing to 1,54,000 for single special, including a 5,000 refundable deposit. Application fee Rs. 300."
+    source: "https://christuniversity.in/hostel/main-campus/hostel-and-dining"
+  - id: hostel-ke-hall
+    topic: hostel
+    subject: "St Kuriakose Elias Hall (male students), Central Campus"
+    text: "St Kuriakose Elias Hall is for male postgraduate, doctorate and post-doc students on Central Campus. Phone 080 4012 9778, mobile 09986241176. Totals range from 72,024 for four sharing to 1,40,110 for twin sharing special, including a 5,000 refundable deposit."
+    source: "https://christuniversity.in/hostel/main-campus/hostel-and-dining"
+  - id: hostel-christ-hostel
+    topic: hostel
+    subject: "Christ Hostel Block A, B and C (male undergraduates)"
+    text: "Christ Hostel, Blocks A, B and C, near Central Campus, is for male undergraduate students and has twin sharing rooms. The fee total is 88,160, including a 5,000 refundable deposit. The application fee is Rs. 300."
+    source: "https://christuniversity.in/hostel/main-campus/hostel-and-dining"
+  - id: hostel-nearby-female
+    topic: hostel
+    subject: "Hostels near Central Campus for female students"
+    text: "Hostels for female students near Central Campus, run by Catholic nuns, include Besania, Convent of St. Brigitts, Holy Cross Students Home, Sanjeevani, Sannidhana, Savina Bhavan and Udaya Bhavan. For their numbers, contact the Reception, Central Block."
+    source: "https://christuniversity.in/hostel/main-campus/hostel-and-dining"
+
+  # ---------------- Scholarship ----------------
+  - id: scholarship-cell
+    topic: scholarship
+    subject: "Scholarship and Fellowship Support Cell"
+    text: "The Scholarship and Fellowship Support Cell, set up in 2020 by the Office of Registrar, is a single point for scholarship and fellowship opportunities and helps students apply. Email scholarship.support@christuniversity.in."
+    source: "https://christuniversity.in/center/C/Scholarship-and-Fellowship-Support-Cell"
+  - id: scholarship-institutional
+    topic: scholarship
+    subject: "Institutional scholarships and freeships"
+    text: "To apply for an institutional scholarship or freeship, submit an application in the prescribed format to your Head of Department. It then passes to the Dean, the Scholarship or Free Ship Award Committee, and the Chief Finance Officer for final approval."
+    source: "https://christuniversity.in/center/C/Scholarship-and-Fellowship-Support-Cell"
+
+  # ---------------- Examination ----------------
+  - id: examination-office
+    topic: examination
+    subject: "Office of Examinations"
+    text: "The Office of Examinations has five units: the Front office, which is the Office of the COE, the Digital repository of questions, the Printing Unit, the Evaluation Unit, and the Tabulation Unit."
+    source: "https://christuniversity.in/examination"
+
+  # ---------------- Anti-ragging ----------------
+  - id: anti-ragging-committee
+    topic: anti_ragging
+    subject: "Anti-Ragging Committee, Bangalore Central Campus"
+    text: "The contact person for the Anti-Ragging Committee of Bangalore Central Campus is Ms Ashly George, email antiragging@christuniversity.in, land phone 080 4012 9189. The notification is dated 01 July 2026."
+    source: "https://christuniversity.in/uploads/userfiles/file/Anti%20Ragging%20Committee%202026%20(1).pdf"
+  - id: anti-ragging-squad
+    topic: anti_ragging
+    subject: "Anti-Ragging Squad, Central Campus"
+    text: "The contact person for the Central Campus Anti-Ragging Squad is Ms Shylaja John, email shylaja.john@christuniversity.in, telephone 08040129077. The chairperson is Dr Shilpa ML. The squad was constituted with effect from 1 July 2026."
+    source: "https://christuniversity.in/uploads/userfiles/file/Central%20Campus%20Anti-Ragging%20Squad.pdf"
+not_found:
+  - "Examination office phone, email or location: none on https://christuniversity.in/examination or /support-and-assistance/main-campus/examination."
+  - "Central Campus library building or floor: the library site names the Knowledge Centre but gives no block or floor."
+  - "Location of the Department of Computer Science (block or floor) on the department page https://christuniversity.in/departments/main-campus/school-of-sciences/computer-science."
+  - "Programme pages and fee pop-ups for BSc (Computer Science, Maths, Electronics) and BSc (Computer Science, Maths, Statistics): the department page lists them, but they are not in the programme list from ajax_course.php (UGP, campus 1)."
+  - "Duration of the PhD in Computer Science and PhD in Artificial Intelligence: the programme pages show '0 Yrs'."
+  - "PhD fees after year 1: the fee table shows year 1 only."
+  - "BCA and BSc Computer Science fees for year 4: the pages list a 4-year duration, but the fee tables show only years 1 to 3."
+  - "Explicit academic year inside the fee tables or pop-ups: only the programme-page heading 'Fee Structure - 2027' or '- 2026' and the later-year due dates (March 15, 2028 or 2029) are given."
+  - "Selection process for MSc Computer Science and Applications: the row in the BCC PG Non-ET PDF does not line up with its YES/NO columns, so it was not recorded."
+  - "A separate general enquiry or reception phone for Central Campus: only the university-wide Tel +91 80 4012 9100 / 9600 was found. https://christuniversity.in/contact-us shows no Central-Campus-specific details."
+  - "Scholarship cell phone number or office location: the cell page gives only an email."
+  - "Hostel fee year label: the hostel fee tables are headed 'Fees structures (2025-2026)', but the Jonas Hall total column says 'Total (2026-27)'. The kiosk texts give no year."

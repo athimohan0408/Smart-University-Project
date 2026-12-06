@@ -46,6 +46,45 @@ NO_DATA = {
     Intent.EVENT_INFO: "I'm sorry, I don't have verified information about events. Please check with the receptionist at the desk.",
     Intent.FACILITY_INFO: "I'm sorry, I don't have verified information about facilities on this floor. Please check with the receptionist at the desk.",
 }
+COLLEGE_NO_DATA = ("I'm sorry, I don't have that information from the university website. "
+                   "Please ask the receptionist at the desk or the admissions office.")
+COLLEGE_SOURCE_NOTE = " This is from the university website and may change, so please confirm with the office."
+# programme names visitors use -> words the website's text uses for them (kb/college.py facts). A statement must
+# match every programme named ("PhD in AI" is the PhD in Artificial Intelligence, not the MSc AI and ML).
+_PROGRAMME_NAMES = {
+    r"\b(ai\s*(and|&)?\s*ml|aiml|msaim|ai|artificial intelligence|machine learning)\b":
+        ("artificial intelligence", "ai and machine learning", "aiml", "ai and ml"),
+    r"\b(mca|master'?s? (of|in) computer applications?)\b": ("mca", "master of computer applications"),
+    r"\b(bca|bachelor'?s? (of|in) computer applications?)\b": ("bca", "bachelor of computer applications"),
+    r"\bdata science\b": ("data science",),
+    r"\bcomputer science and applications?\b|\bm\.?\s?sc\.? (in )?computer science\b|\bcsa\b":
+        ("computer science and applications",),
+    r"\bb\.?\s?sc\.? (in )?computer science\b|\bcomputer science (with|and) (maths|mathematics|statistics)\b":
+        ("bsc in computer science", "bsc computer science"),
+    r"\bph\.?\s?d\b|\bdoctorate\b": ("phd", "doctor of philosophy"),
+}
+# a degree the website facts don't cover: say so instead of answering with another programme's figures
+_OTHER_DEGREE = re.compile(
+    r"\b(b\.?\s?tech|m\.?\s?tech|mba|bba|b\.?\s?com|m\.?\s?com|llb|llm|b\.?\s?ed|mbbs|b\.?\s?sc|m\.?\s?sc|b\.e|"
+    r"engineering|law|commerce|psychology|economics|journalism|architecture|management)\b", re.IGNORECASE)
+_COLLEGE_SYNONYMS = {"girls": "female", "girl": "female", "ladies": "female", "women": "female", "boys": "male",
+                     "boy": "male", "gents": "male", "men": "male", "timing": "timings", "hours": "timings",
+                     "open": "timings", "close": "timings", "located": "address", "location": "address",
+                     "apply": "application", "applying": "application", "applications": "application",
+                     "long": "year", "duration": "year", "years": "year"}
+_WHERE_COLLEGE = re.compile(r"^\s*(where\b|which (block|building|floor)\b)|\bwhere (is|are|can i find)\b", re.IGNORECASE)
+_PLACE_WORDS = re.compile(r"\b(road|block|floor|room|building|campus|near|circle|hall|bengaluru|bangalore|\d{6}|\d{3} \d{3})\b",
+                          re.IGNORECASE)
+_WHEN_COLLEGE = re.compile(r"^\s*when\b|\bwhen (will|is|do|does|are|can)\b|\bwhat time\b|\blast date\b|\bdeadline\b",
+                           re.IGNORECASE)
+_DATE_WORDS = re.compile(
+    r"\b(\d{1,2}(:\d{2})?\s*(am|pm)\b|\d{1,2}:\d{2}|january|february|march|april|may|june|july|august|september|"
+    r"october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", re.IGNORECASE)
+_SERVICES = {"hostel", "library", "transport", "anti_ragging", "scholarship", "examination"}
+_COLLEGE_STOP = {"what", "is", "the", "a", "an", "of", "for", "to", "in", "on", "at", "and", "or", "how", "do", "does",
+                 "i", "me", "my", "we", "can", "there", "are", "any", "it", "this", "that", "please", "tell", "about",
+                 "much", "which", "where", "when", "who", "will", "be", "with", "from", "get", "you", "your", "christ",
+                 "university", "college", "here", "details", "info", "information"}
 CANNED_INTENTS = frozenset({Intent.GREETING, Intent.SMALLTALK_OR_THANKS, Intent.ESCALATE_TO_HUMAN, Intent.OUT_OF_SCOPE})
 _THANKS = re.compile(r"\b(thanks?|thank\s+you|thx|bye|goodbye|see\s+you|cheers|great|ok(ay)?|cool)\b", re.IGNORECASE)
 
@@ -279,6 +318,9 @@ class FactComposer:
             if m.canonical_id:
                 linked[m.type].append(m.canonical_id)
 
+        if intent == Intent.COLLEGE_INFO:
+            return self._college(question, facts)
+
         ambiguous = [m for m in mentions if m.ambiguous and m.type == EntityType.FACULTY]
         if ambiguous:
             return self._clarify(ambiguous[0])
@@ -348,6 +390,66 @@ class FactComposer:
         if draft is not None and unknown_note and draft.answerable:
             draft.answer += unknown_note
         return draft
+
+    # -- the university website (kb/college.py): statements spoken as written
+
+    def _college(self, question: str, facts: Sequence[RetrievedFact]) -> AnswerDraft:
+        from rag_core.kb.college import TOPICS, topic_of
+
+        college = [f for f in facts if f.metadata.get("category") == "college_info"]
+        if not college:
+            return self._unanswerable(COLLEGE_NO_DATA)
+        low = question.casefold()
+        words = {_COLLEGE_SYNONYMS.get(w, w) for w in _words(question)}
+        # 1. the topic(s) asked about ("fees", "hostel"...): only statements on those topics
+        wanted = {t for t, cues in TOPICS.items() if any((c in low) if " " in c else (c in words) for c in cues)}
+        if wanted & _SERVICES:  # "hostel fees" is about the hostel, not tuition
+            wanted &= _SERVICES
+        if wanted:
+            college = [f for f in college if topic_of(f.fact_id) in wanted]
+        # 2. the programme(s) named: only statements about all of them, never another programme's figures
+        named = [names for key, names in _PROGRAMME_NAMES.items() if re.search(key, low)]
+        if named:
+            college = [f for f in college if all(any(n in f.text.casefold() for n in names) for names in named)]
+        elif _OTHER_DEGREE.search(low) and wanted & {"fees", "admissions", "programme"}:
+            return self._unanswerable(
+                "I'm sorry, I don't have that programme's details from the university website; I only have the "
+                "Computer Science department's programmes. Please ask the receptionist at the desk or the admissions office.")
+        if not college:
+            return self._unanswerable(COLLEGE_NO_DATA)
+        # 3. the statements sharing most words with the question first (stable: retrieval order breaks ties); a
+        #    second statement is added only when it matches as well as the first
+        #    When no programme is named, general statements ("how to apply") come before one programme's.
+        def stem(w: str) -> str:
+            w = _COLLEGE_SYNONYMS.get(w, w)
+            return (w[:-1] if len(w) > 3 and w.endswith("s") else w)[:4]
+
+        stems = {stem(w) for w in words - _COLLEGE_STOP if len(w) > 1}
+
+        def score(f: RetrievedFact) -> tuple[int, int, int]:
+            text = {stem(w) for w in _words(f.text)}
+            low_text = f.text.casefold()
+            programmes = sum(any(n in low_text for n in names) for names in _PROGRAMME_NAMES.values())
+            # a named programme: its own statement before a list of many; none named: general ones first
+            return len(stems & text), 0 if (named or not programmes) else -1, -programmes if named else 0
+
+        ranked = sorted(college, key=score, reverse=True)
+        best = score(ranked[0])
+        if best[0] == 0:  # nothing in common with the question ("what is CPCG?"): never a statement about something else
+            return self._unanswerable(COLLEGE_NO_DATA)
+        shown = [f for f in ranked if score(f) == best][: self._cfg.max_college_facts]
+        if _WHEN_COLLEGE.search(question) and not any(_DATE_WORDS.search(f.text) for f in shown):
+            return self._unanswerable(
+                "I'm sorry, the university website doesn't give that date. Please ask the receptionist at the desk.")
+        office = re.search(r"\boffice\b", question, re.IGNORECASE)
+        if _WHERE_COLLEGE.search(question) and not any(
+                _PLACE_WORDS.search(f.text) and (not office or re.search(r"\boffice\b", f.text, re.IGNORECASE))
+                for f in shown):
+            # "where is the exam office?" answered with what the office does would sound like an answer
+            return self._unanswerable(
+                "I'm sorry, the university website doesn't say where that is. Please ask the receptionist at the desk.")
+        text = " ".join(f.text for f in shown) + COLLEGE_SOURCE_NOTE
+        return self._draft(text, [f.fact_id for f in shown])
 
     # -- campus places and events (kb/campus.py sentence shapes)
 

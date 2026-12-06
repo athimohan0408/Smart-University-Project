@@ -10,6 +10,9 @@ paths:
   # Verified classrooms, labs, facilities and events (kb/campus.py). Optional: missing or empty => those
   # questions escalate. Edit, then `just index` or POST /reload-kb; no retraining needed.
   campus_xlsx: data/raw/campus_info.xlsx
+  # Facts from the university website (fees, admissions, hostel, ...; kb/college.py). Optional: missing => those
+  # questions escalate. Edit, then `just index` or POST /reload-kb.
+  college_yaml: data/raw/college_info.yaml
   faculty_json: data/processed/faculty.json                 # outputs of `just ingest`
   subject_codes_csv: data/processed/subject_codes_found.csv
   data_quality_report: data/processed/data_quality_report.md
@@ -67,6 +70,7 @@ vector_store:
 
 retrieval:
   top_k: 5               # N: facts the retriever returns and generation sees; also the k in recall@k
+  college_top_k: 15      # the same for college_info (website statements, narrowed by topic/programme in the composer)
   dense_candidates: 20   # per-retriever candidate pool before fusion
   bm25_candidates: 20
   rrf_k: 60              # reciprocal-rank-fusion constant
@@ -87,6 +91,7 @@ retrieval:
     contact_info: [faculty_profile]
     event_info: [event]
     facility_info: [facility]
+    college_info: [college_info]
     greeting: []
     smalltalk_or_thanks: []
     escalate_to_human: []
@@ -175,6 +180,7 @@ generation:
   # template: never call the LLM (deterministic; what tests and the offline eval use).
   mode: llm
   max_names_spoken: 3        # longer lists are cut to this many names + "and N others"
+  max_college_facts: 2       # website statements spoken in one answer (kb/college.py)
   max_clarification_options: 3
   # Exactly what the visitor hears when an answer can't be verified (and on GROUNDING_FAILED).
   safe_message: "I'm sorry, I can't verify that. Please check with the receptionist at the desk."

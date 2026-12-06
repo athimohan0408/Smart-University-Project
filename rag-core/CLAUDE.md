@@ -45,7 +45,7 @@ Never report AI review as human review, never merge template-mode and live-LLM m
 | `confidence` | `float` 0–1 | Confidence that the answer is correct and fully grounded. |
 | `escalate` | `bool` | True ⇒ UI offers the human receptionist. |
 | `escalate_reason` | `str \| None` | Required when `escalate`, must be `None` otherwise. One of `user_requested`, `out_of_scope`, `not_in_kb`, `grounding_failed`, `ambiguous_entity`, `llm_error`, `low_confidence` (`scoring.escalation.EscalationReason`). Analytics groups by it. |
-| `intent` / `intent_confidence` | `Intent`, `float` 0–1 | One of 13 intents (enum in contracts.py; definitions in the NLU section). |
+| `intent` / `intent_confidence` | `Intent`, `float` 0–1 | One of 14 intents (enum in contracts.py; definitions in the NLU section). |
 | `entities` | `list[Entity]` | `type`, surface `text`, `canonical_id` (or `None` if unlinked), `score` 0–1. |
 | `sources` | `list[str]` | `fact_id`s **actually cited** in the answer (not everything retrieved). |
 | `latency_ms` | `dict[str, float]` | Per-stage wall time. Keys: `nlu`, `retrieval`, `generation`, `scoring`, `total`. |
@@ -209,6 +209,13 @@ Facts: one small, self-contained statement each, naming its subject in full.
 | programme / course | `programme:<code>` / `course:<code-slug>` | code in the timetable or glossary |
 | facility | `facility:<kind>:<slug>` | verified `Places` row of `data/raw/campus_info.xlsx` (`kb/campus.py`) |
 | event | `event:<yyyy-mm-dd>:<slug>` | verified `Events` row of the same sheet |
+| college_info | `college:<topic>:<slug>` | statement copied from christuniversity.in (`data/raw/college_info.yaml`, `kb/college.py`) |
+
+Website facts (`kb/college.py`): each entry is one short statement copied from a page of christuniversity.in with that
+page's URL as `source_file`, spoken as written (`templates.FactComposer._college`, at most `generation.max_college_facts`,
+then "This is from the university website and may change..."). Topic words in the question narrow to that topic, and a
+programme named in the question narrows to that programme's statements: never another programme's fees. No match →
+`not_in_kb`. Check the file with `python -m rag_core.kb.college`. Fees and dates change yearly: re-collect each year.
 
 Campus sheet rules (`kb/campus.py`): rows without `Verified By` are skipped and listed by `just campus-check`; kinds
 must be lexicon facility/event kinds; hours and times are 24-hour `HH:MM` only (never guessed). With the file missing
@@ -269,7 +276,9 @@ Labelling rules for the boundary cases:
 - **Programmes as a topic** (what MSc AIML is, semesters, subjects, which faculty teach in it) →
   `programme_info`. An event that happens to be called a "programme" (orientation, a programme for
   parents) → `event_info`.
-- Fees, admissions, hostel, placements, transport, results, general knowledge, homework →
+- **The university as a whole** (fees, admissions, eligibility, duration, hostel, scholarships, the library,
+  exams/results, campus address and how to reach it, transport, anti-ragging) → `college_info` (added 2026-12-05;
+  answered only from the website facts in `data/raw/college_info.yaml`). Placements, general knowledge, homework →
   `out_of_scope`. Jokes and questions about the assistant itself → `smalltalk_or_thanks`.
 
 Known limits: `reports/intent_eval.md` shows 0.985 held-out, but both sets were written by the same

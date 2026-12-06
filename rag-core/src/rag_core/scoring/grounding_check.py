@@ -257,7 +257,8 @@ class GroundingChecker:
                 for c in ([c for c in m.candidates] if m.ambiguous else m.candidates[:1]):
                     named_faculty.setdefault(c.canonical_id, m.text)
                 checked += 1
-                if not self._name_ok(m, fact_faculty, corpus_cf, allowed_ids, echo_ok, question_cf):
+                if not (self._name_ok(m, fact_faculty, corpus_cf, allowed_ids, echo_ok, question_cf)
+                        or _quoted(m.text, corpus_cf)):
                     issues.append(GroundingIssue(kind="unsupported_name", span=m.text))
             elif m.type in (EntityType.COURSE, EntityType.PROGRAMME) and m.candidates:
                 checked += 1
@@ -266,7 +267,7 @@ class GroundingChecker:
                     c.name.casefold() in pool or c.name.casefold() in corpus_cf or c.canonical_id in allowed_ids
                     for c in m.candidates
                 )
-                if not ok:
+                if not (ok or _quoted(m.text, corpus_cf)):
                     issues.append(GroundingIssue(kind="unsupported_code", span=m.text))
                 if any(not c.verified for c in m.candidates) and m.text.casefold() not in {c.name.casefold() for c in m.candidates}:
                     uses_unverified = True
@@ -295,3 +296,10 @@ class GroundingChecker:
             if slug in fact_faculty or c.name.casefold() in corpus_cf or c.canonical_id in allowed_ids:
                 return True
         return False
+
+
+def _quoted(span: str, corpus_cf: str) -> bool:
+    """The answer repeats a cited fact word for word ("Ms Ashly George" from a website statement): as with emails,
+    a name or code copied from a cited fact is supported even when it is no one in the faculty list."""
+    span = " ".join(span.split()).casefold()
+    return len(span) >= 4 and re.search(rf"(?<!\w){re.escape(span)}(?!\w)", corpus_cf) is not None
