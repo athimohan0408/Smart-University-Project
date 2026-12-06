@@ -76,6 +76,8 @@
       <button role="tab" data-tab="timetable" data-admin>Timetable</button>
       <button role="tab" data-tab="faculty">Faculty status</button>
       <button role="tab" data-tab="announce" data-admin>Announcements</button>
+      <button role="tab" data-tab="openings" data-admin>Open a classroom</button>
+      <button role="tab" data-tab="lost" data-admin>Lost &amp; found</button>
       <button role="tab" data-tab="places" data-admin>Rooms &amp; places</button>
       <button role="tab" data-tab="accounts">Accounts</button>
       <button role="tab" data-tab="log" data-admin>Change log</button>
@@ -149,6 +151,9 @@
           <form id="ann-form" class="stack">
             <label>What visitors should know <textarea name="text" maxlength="300" rows="3" required
               placeholder="e.g. The MCA lab (811) is closed on Friday for the practical exam."></textarea></label>
+            <label>For <select name="audience" id="ann-audience"><option value="">Everyone</option></select></label>
+            <p class="hint">For one class: students asking "any announcements for 5 MSc AIML?" hear it, and the kiosk's
+              notice bar shows it with the class name.</p>
             <div class="two">
               <label>From <input name="starts" type="date"></label>
               <label>Until (empty: until removed) <input name="ends" type="date"></label>
@@ -159,6 +164,60 @@
         <div class="card">
           <h2>Announcements</h2>
           <ul id="ann-list" class="list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- classrooms opened for use -->
+    <section id="tab-openings" class="tab" data-admin hidden>
+      <div class="grid">
+        <div class="card">
+          <h2>Open a classroom for use</h2>
+          <p class="hint">A class cancelled, or a room kept free for a group: while it is open, the kiosk offers it to
+            anyone asking for a free classroom, even if the timetable has a class in it. A room marked closed stays closed.</p>
+          <form id="op-form" class="stack">
+            <label>Room <select name="room" id="op-room" required></select></label>
+            <div class="two">
+              <label>Date <input name="day" type="date" required></label>
+              <label>For <select name="audience">
+                <option value="anyone">Anyone</option><option value="students">Students</option>
+                <option value="teachers">Teachers</option></select></label>
+            </div>
+            <div class="two">
+              <label>From <input name="start" type="time" required></label>
+              <label>Until <input name="end" type="time" required></label>
+            </div>
+            <label>Note (optional) <input name="note" maxlength="200" placeholder="e.g. the 2 MCA A class is cancelled"></label>
+            <button class="btn btn-navy" type="submit">Open it</button>
+          </form>
+        </div>
+        <div class="card">
+          <h2>Opened classrooms</h2>
+          <ul id="op-list" class="list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- lost and found -->
+    <section id="tab-lost" class="tab" data-admin hidden>
+      <div class="grid">
+        <div class="card">
+          <h2>Handed in</h2>
+          <form id="lf-form" class="stack">
+            <label>What it is <input name="item" maxlength="120" required placeholder="e.g. blue steel water bottle"></label>
+            <div class="two">
+              <label>Where it was found <input name="found_at" maxlength="120" placeholder="e.g. room 812"></label>
+              <label>Found on <input name="found_on" type="date"></label>
+            </div>
+            <label>Where to collect it <input name="collect_from" maxlength="120" placeholder="the receptionist at the desk"></label>
+            <button class="btn btn-navy" type="submit">Add to the list</button>
+          </form>
+          <p class="hint">Someone asking the kiosk "I lost my bottle" hears the items that match and where to collect
+            them. Mark an item collected when its owner takes it; it then leaves the kiosk.</p>
+        </div>
+        <div class="card">
+          <h2>Lost and found</h2>
+          <ul id="lf-list" class="list"></ul>
         </div>
       </div>
     </section>

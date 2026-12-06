@@ -61,6 +61,7 @@ class KioskSettings(_Section):
 class MapSettings(_Section):
     file: ModulePath
     places_info: ModulePath | None = None  # place cards; default: places_info.yaml next to the map file
+    students: ModulePath | None = None  # class rosters for "where is <student>?"; default: students.yaml next to the map
 
 
 class KBSettings(_Section):

@@ -16,7 +16,7 @@ Run: ``python -m kiosk_ui`` (api.host:api.port, default 127.0.0.1:8002), with vo
 - ``POST /api/feedback``     ``{"session_id", "turn_id", "helpful"}``: thumbs up / down under an answer
 - ``GET  /go?from=&to=``     the phone walkthrough (QR stickers at the lifts)   ``GET /qr``  printable stickers
 - ``GET  /admin``            the admin dashboard (API under /api/admin, see admin_api.py)
-- ``GET  /api/announcements``  what the office announces on the kiosk today
+- ``GET  /api/announcements``  what the office announces on the kiosk today (``audience``: a class, or null for everyone)
 - ``GET  /api/analytics?days=7``  dashboard numbers   ``GET /api/health``
 
 ``from`` is where the route starts: ``kiosk`` (the default) or a lift / staircase in the map's ``starts``.
@@ -50,6 +50,9 @@ from kiosk_ui.eventlog import EventLog
 from kiosk_ui.greeting import Greeting, Voice
 from kiosk_ui.navigation import NEAREST, FloorMap, Position, Route
 from kiosk_ui.places import PlaceBook, PlaceCard, PlaceSummary
+from kiosk_ui.free_rooms import RoomBook, asks_free_room
+from kiosk_ui.notices import announcements_answer, asks_announcements, asks_lost_found, floor_classes, lost_found_answer
+from kiosk_ui.students import StudentBook
 
 STATIC = Path(__file__).resolve().parent / "static"
 PANORAMAS = "panoramas"  # data/panoramas/ next to the map file: 360-degree photos, served at /panoramas/
@@ -127,11 +130,14 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
     store = AdminStore(settings.admin.data_dir)
     info_file = settings.map.places_info or settings.map.file.parent / "places_info.yaml"
     # the faculty sheet and place cards, replaced when the office publishes a new timetable
-    kb = SimpleNamespace(directory=None, book=None)
+    students_file = settings.map.students or settings.map.file.parent / "students.yaml"
+    kb = SimpleNamespace(directory=None, book=None, students=None, rooms=None)
 
     def refresh_kb() -> None:
         kb.directory = FacultyDirectory.load(settings.kb.faculty_json)
         kb.book = PlaceBook.load(fmap, info_file, kb.directory, store)
+        kb.students = StudentBook.load(students_file, settings.kb.faculty_json)
+        kb.rooms = RoomBook.load(settings.admin.timetable_file, settings.kb.faculty_json, kb.students)
 
     refresh_kb()
     log = EventLog(settings.logs.ui_events, settings.kiosk.id)
@@ -207,8 +213,8 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
     def say(turn: dict, text: str, **fields) -> bool:
         wav = voice.wav(text)
         turn.update(answer=text, speech=text, audio_wav_base64=base64.b64encode(wav).decode() if wav else None,
-                    escalate=False, escalate_reason=None, ticket=None, answered_by="kiosk_floor_map",
-                    kb_escalate_reason="not_in_kb", **{"outcome": "answered", "options": [], "room_ids": [], **fields})
+                    escalate=False, escalate_reason=None, ticket=None, kb_escalate_reason="not_in_kb",
+                    **{"outcome": "answered", "options": [], "room_ids": [], "answered_by": "kiosk_floor_map", **fields})
         return True
 
     def answer_facility(turn: dict, asked: str, origin_id: str | None) -> bool:
@@ -279,6 +285,63 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
             return True
         return False
 
+    def room_name(number: str) -> str:
+        """'811' -> 'the MCA Lab, room 811'; '815' -> 'room 815'."""
+        place = fmap.place(f"room:{number.casefold()}")
+        _, _, what = (part.strip() for part in place.label.partition("·")) if place else ("", "", "")
+        return f"the {what}, room {number}" if what else f"room {number}"
+
+    def answer_student(turn: dict) -> bool:
+        """"Where is Riya Menon?": the room the student's class is in now, by the class timetable and their
+        electives (data/students.yaml). Never where they actually are, never their contact details."""
+        if turn.get("parts") or str(turn.get("outcome", "")).startswith("task"):
+            return False
+        asked = turn.get("transcript") or turn.get("question") or ""
+        found = kb.students.answer(asked, datetime.now(), list(kb.directory.names.values()), room_name)
+        if found is None:
+            return False
+        return say(turn, found.text, outcome=found.outcome, options=found.options, entities=[],
+                   room_ids=[found.room_id] if found.room_id and fmap.place(found.room_id) else [],
+                   answered_by="kiosk_students")
+
+    def answer_free_room(turn: dict, origin_id: str | None) -> bool:
+        """"Is there a free classroom for group study?" / "is room 812 free at 2 pm?": from the class timetable
+        (free_rooms.py), nearest first, with a route. Never claims more than the timetable says."""
+        if turn.get("parts") or str(turn.get("outcome", "")).startswith("task"):
+            return False
+        asked = turn.get("transcript") or turn.get("question") or ""
+        if not asks_free_room(asked):
+            return False
+
+        def distance(r) -> float:
+            route = fmap.route(r.id, origin_id)
+            return route.length_m if route else float("inf")
+
+        found = kb.rooms.answer(asked, datetime.now(), lambda r: room_name(r.number), distance,
+                                lambda r: store.closure_now(r.id, date.today()),
+                                lambda r, day, hhmm: store.opening_at(r.number, day, hhmm))
+        if found is None:
+            return False
+        return say(turn, found.text, entities=[], intent="find_room",
+                   room_ids=[found.room_id] if found.room_id and fmap.place(found.room_id) else [],
+                   answered_by="kiosk_free_rooms")
+
+    def answer_notices(turn: dict) -> bool:
+        """"Any announcements for 5 MSc AIML?" / "I lost my water bottle": from what the office entered on the admin
+        dashboard (notices.py): today's announcements for that class and for everyone; the unclaimed lost-and-found
+        items."""
+        if turn.get("parts") or str(turn.get("outcome", "")).startswith("task"):
+            return False
+        asked = turn.get("transcript") or turn.get("question") or ""
+        today = date.today()
+        if asks_lost_found(asked):
+            return say(turn, lost_found_answer(asked, store.lost_unclaimed(), today), entities=[],
+                       answered_by="kiosk_lost_found")
+        if asks_announcements(asked):
+            text = announcements_answer(asked, store.announcements_now(today), floor_classes(kb.rooms.rooms))
+            return say(turn, text, entities=[], answered_by="kiosk_announcements")
+        return False
+
     def answer_from_position(turn: dict, origin_id: str | None) -> Position | None:
         """"Where am I?": say where the kiosk (or the place they told us they are at) is, from the map. Never a guess:
         the position is the kiosk's own, or the one the visitor named."""
@@ -316,7 +379,9 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
         start_place = fmap.origin_place((turn.get("origin") or {}).get("place_id")) or fmap.origin_place(at)
         origin_id = start_place.id if start_place else None
         position = answer_from_position(turn, origin_id)
-        if position is None and not answer_from_map(turn, origin_id):
+        if (position is None and not answer_notices(turn) and not answer_free_room(turn, origin_id)
+                and not answer_student(turn)
+                and not answer_from_map(turn, origin_id)):
             turn["options"] = kb.directory.clarification_options(turn)
             turn["room_ids"] = list(dict.fromkeys([*(turn.get("room_ids") or []), *kb.directory.rooms_in_answer(turn)]))
         routes, off_map = [], []
@@ -363,7 +428,7 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
 
     @app.get("/api/announcements")
     def announcements() -> list[dict]:
-        return [{"id": a.id, "text": a.text} for a in store.announcements_now(date.today())]
+        return [{"id": a.id, "text": a.text, "audience": a.audience} for a in store.announcements_now(date.today())]
 
     app.include_router(create_admin_router(store=store, settings=settings, kb=kb, fmap=fmap,
                                            refresh_kiosk=refresh_kb, rag_transport=rag_transport))

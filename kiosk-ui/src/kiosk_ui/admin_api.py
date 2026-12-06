@@ -19,7 +19,9 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Resp
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from kiosk_ui.admin_store import STATUS_LABELS, AdminStore, Announcement, Closure, FacultyStatus, InfoEdit, Role, User
+from kiosk_ui.admin_store import (STATUS_LABELS, AdminStore, Announcement, Audience, Closure, FacultyStatus, InfoEdit,
+                                   LostItem, Role, RoomOpening, User)
+from kiosk_ui.notices import DEFAULT_COLLECT, audiences, floor_classes
 from kiosk_ui.timetable import Timetables
 
 COOKIE = "kiosk_admin"
@@ -63,6 +65,27 @@ class AnnouncementIn(BaseModel):
     text: str = Field(min_length=1, max_length=300)
     starts: date | None = None
     ends: date | None = None
+    audience: str | None = Field(default=None, max_length=40)  # a class or programme from GET /classes; None: everyone
+
+
+class LostItemIn(BaseModel):
+    item: str = Field(min_length=1, max_length=120)
+    found_at: str | None = Field(default=None, max_length=120)
+    found_on: date | None = None  # default: today
+    collect_from: str | None = Field(default=None, max_length=120)  # default: the receptionist at the desk
+
+
+class ClaimedIn(BaseModel):
+    claimed: bool
+
+
+class OpeningIn(BaseModel):
+    room: str = Field(min_length=1, max_length=10)
+    day: date
+    start: time
+    end: time
+    audience: Audience = "anyone"
+    note: str | None = Field(default=None, max_length=200)
 
 
 class ClosureIn(BaseModel):
@@ -270,16 +293,28 @@ def create_admin_router(*, store: AdminStore, settings, kb, fmap, refresh_kiosk:
     def announcements(_: User = Depends(admin_only)) -> list[Announcement]:
         return sorted(store.state.announcements, key=lambda a: (a.starts, a.created_at), reverse=True)
 
+    @router.get("/classes")
+    def classes(_: User = Depends(admin_only)) -> dict:
+        """Who an announcement can be for, and the classrooms the office can open: from the timetable's Rooms sheet."""
+        return {"audiences": audiences(floor_classes(kb.rooms.rooms)),
+                "rooms": [{"number": r.number, "name": r.name} for r in kb.rooms.rooms]}
+
     @router.post("/announcements")
     def add_announcement(body: AnnouncementIn, user: User = Depends(admin_only)) -> Announcement:
         starts = body.starts or date.today()
         if body.ends and body.ends < starts:
             raise HTTPException(status_code=422, detail="It ends before it starts.")
+        audience = _clean(body.audience)
+        if audience is not None:
+            known = {a.casefold(): a for a in audiences(floor_classes(kb.rooms.rooms))}
+            if audience.casefold() not in known:
+                raise HTTPException(status_code=422, detail=f"{audience} isn't a class on this floor.")
+            audience = known[audience.casefold()]
         a = Announcement(id=uuid.uuid4().hex[:10], text=" ".join(body.text.split()), starts=starts, ends=body.ends,
-                         created_by=user.username, created_at=_utc())
+                         audience=audience, created_by=user.username, created_at=_utc())
         store.state.announcements.append(a)
         store.save()
-        store.log(user.username, "added an announcement", a.text)
+        store.log(user.username, "added an announcement", f"{audience}: {a.text}" if audience else a.text)
         return a
 
     @router.delete("/announcements/{aid}")
@@ -291,6 +326,81 @@ def create_admin_router(*, store: AdminStore, settings, kb, fmap, refresh_kiosk:
             raise HTTPException(status_code=404, detail="No such announcement.")
         store.save()
         store.log(user.username, "removed an announcement", gone[0].text)
+        return {"status": "removed"}
+
+    # ---------- lost and found ----------
+    def item_or_404(iid: str) -> LostItem:
+        if (item := next((i for i in store.state.lost_found if i.id == iid), None)) is None:
+            raise HTTPException(status_code=404, detail="No such item.")
+        return item
+
+    @router.get("/lost-found")
+    def lost_found(_: User = Depends(admin_only)) -> list[LostItem]:
+        newest = sorted(store.state.lost_found, key=lambda i: (i.found_on, i.created_at), reverse=True)
+        return sorted(newest, key=lambda i: i.claimed_on is not None)  # waiting to be collected first
+
+    @router.post("/lost-found")
+    def add_lost(body: LostItemIn, user: User = Depends(admin_only)) -> LostItem:
+        found_on = body.found_on or date.today()
+        if found_on > date.today():
+            raise HTTPException(status_code=422, detail="That date is in the future.")
+        item = LostItem(id=uuid.uuid4().hex[:10], item=" ".join(body.item.split()), found_at=_clean(body.found_at),
+                        found_on=found_on, collect_from=_clean(body.collect_from) or DEFAULT_COLLECT,
+                        created_by=user.username, created_at=_utc())
+        store.state.lost_found.append(item)
+        store.save()
+        store.log(user.username, "listed a lost item", item.item)
+        return item
+
+    @router.put("/lost-found/{iid}/claimed")
+    def claim_lost(iid: str, body: ClaimedIn, user: User = Depends(admin_only)) -> LostItem:
+        item = item_or_404(iid)
+        item.claimed_on = date.today() if body.claimed else None
+        store.save()
+        store.log(user.username, "marked a lost item collected" if body.claimed else "marked a lost item not collected",
+                  item.item)
+        return item
+
+    @router.delete("/lost-found/{iid}")
+    def remove_lost(iid: str, user: User = Depends(admin_only)) -> dict:
+        item = item_or_404(iid)
+        store.state.lost_found = [i for i in store.state.lost_found if i.id != iid]
+        store.save()
+        store.log(user.username, "removed a lost item", item.item)
+        return {"status": "removed"}
+
+    # ---------- classrooms opened for use ----------
+    @router.get("/room-openings")
+    def room_openings(_: User = Depends(admin_only)) -> list[RoomOpening]:
+        return sorted(store.state.room_openings, key=lambda o: (o.day, o.start, o.room), reverse=True)
+
+    @router.post("/room-openings")
+    def open_room(body: OpeningIn, user: User = Depends(admin_only)) -> RoomOpening:
+        rooms = {r.number.casefold(): r.number for r in kb.rooms.rooms}
+        number = body.room.strip().casefold().removeprefix("room").strip()
+        if number not in rooms:
+            raise HTTPException(status_code=422, detail=f"Room {body.room} isn't a classroom or lab on this floor.")
+        if body.end <= body.start:
+            raise HTTPException(status_code=422, detail="It ends before it starts.")
+        if datetime.combine(body.day, body.end) <= datetime.now():
+            raise HTTPException(status_code=422, detail="That time has already passed.")
+        o = RoomOpening(id=uuid.uuid4().hex[:10], room=rooms[number], day=body.day, start=body.start.strftime("%H:%M"),
+                        end=body.end.strftime("%H:%M"), audience=body.audience, note=_clean(body.note),
+                        set_by=user.username, set_at=_utc())
+        store.state.room_openings.append(o)
+        store.save()
+        store.log(user.username, "opened a classroom for use",
+                  f"{o.room} on {o.day} {o.start}-{o.end} for {o.audience}")
+        return o
+
+    @router.delete("/room-openings/{oid}")
+    def remove_opening(oid: str, user: User = Depends(admin_only)) -> dict:
+        gone = [o for o in store.state.room_openings if o.id == oid]
+        if not gone:
+            raise HTTPException(status_code=404, detail="No such opening.")
+        store.state.room_openings = [o for o in store.state.room_openings if o.id != oid]
+        store.save()
+        store.log(user.username, "cancelled a classroom opening", f"{gone[0].room} on {gone[0].day}")
         return {"status": "removed"}
 
     # ---------- places: info, closed, photos ----------
