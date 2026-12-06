@@ -54,6 +54,7 @@ class PathsSettings(_Section):
     glossary: ProjectPath
     entity_lexicon: ProjectPath
     campus_xlsx: ProjectPath
+    college_yaml: ProjectPath | None = None
     faculty_json: ProjectPath
     subject_codes_csv: ProjectPath
     data_quality_report: ProjectPath
@@ -133,6 +134,7 @@ class RerankSettings(_Section):
 
 class RetrievalSettings(_Section):
     top_k: PositiveInt
+    college_top_k: PositiveInt
     dense_candidates: PositiveInt
     bm25_candidates: PositiveInt
     rrf_k: PositiveInt
@@ -234,6 +236,7 @@ class LLMSettings(_Section):
 class GenerationSettings(_Section):
     mode: Literal["llm", "template"]
     max_names_spoken: PositiveInt
+    max_college_facts: PositiveInt
     max_clarification_options: PositiveInt
     safe_message: str = Field(min_length=1)
 

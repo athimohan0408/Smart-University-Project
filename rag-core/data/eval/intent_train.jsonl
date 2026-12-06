@@ -132,7 +132,7 @@
 {"text": "what is MSAIM", "intent": "programme_info"}
 {"text": "full form of MCA", "intent": "programme_info"}
 {"text": "Which courses are there in BCA 3rd semester?", "intent": "programme_info"}
-{"text": "What is the duration of the MSc Artificial Intelligence and Machine Learning programme?", "intent": "programme_info"}
+{"text": "What is the duration of the MSc Artificial Intelligence and Machine Learning programme?", "intent": "college_info"}
 {"text": "msc aiml details", "intent": "programme_info"}
 {"text": "what programmes does the computer science department run", "intent": "programme_info"}
 {"text": "Does this floor handle BCA students?", "intent": "programme_info"}
@@ -300,26 +300,26 @@
 {"text": "speak to someone in charge", "intent": "escalate_to_human"}
 {"text": "What's the weather like today?", "intent": "out_of_scope"}
 {"text": "will it rain today", "intent": "out_of_scope"}
-{"text": "What are the fees for MCA?", "intent": "out_of_scope"}
-{"text": "admission fees for MSc AIML", "intent": "out_of_scope"}
+{"text": "What are the fees for MCA?", "intent": "college_info"}
+{"text": "admission fees for MSc AIML", "intent": "college_info"}
 {"text": "Who won the IPL match?", "intent": "out_of_scope"}
-{"text": "hostel availability for girls", "intent": "out_of_scope"}
+{"text": "hostel availability for girls", "intent": "college_info"}
 {"text": "What is the placement record of the college?", "intent": "out_of_scope"}
 {"text": "bus route to Electronic City", "intent": "out_of_scope"}
 {"text": "Can you book an auto for me?", "intent": "out_of_scope"}
 {"text": "what is 25 times 4", "intent": "out_of_scope"}
 {"text": "Who is the prime minister of India?", "intent": "out_of_scope"}
 {"text": "Can you write my assignment?", "intent": "out_of_scope"}
-{"text": "exam results date", "intent": "out_of_scope"}
+{"text": "exam results date", "intent": "college_info"}
 {"text": "Tell me the latest news", "intent": "out_of_scope"}
-{"text": "how to apply for scholarship", "intent": "out_of_scope"}
+{"text": "how to apply for scholarship", "intent": "college_info"}
 {"text": "What movies are playing nearby?", "intent": "out_of_scope"}
 {"text": "recommend a good restaurant near campus", "intent": "out_of_scope"}
-{"text": "what is the cutoff for admission", "intent": "out_of_scope"}
+{"text": "what is the cutoff for admission", "intent": "college_info"}
 {"text": "stock price of infosys", "intent": "out_of_scope"}
 {"text": "translate this to hindi", "intent": "out_of_scope"}
 {"text": "Where is the nearest metro station?", "intent": "out_of_scope"}
-{"text": "how much is the hostel mess fee", "intent": "out_of_scope"}
+{"text": "how much is the hostel mess fee", "intent": "college_info"}
 {"text": "can you help me with my python homework", "intent": "out_of_scope"}
 {"text": "what is the college's NIRF ranking", "intent": "out_of_scope"}
 {"text": "how do I get a transfer certificate", "intent": "out_of_scope"}
@@ -382,8 +382,8 @@
 {"text": "can you call an uber", "intent": "out_of_scope"}
 {"text": "how far is the airport from here", "intent": "out_of_scope"}
 {"text": "what is the price of petrol today", "intent": "out_of_scope"}
-{"text": "when does the hostel gate close", "intent": "out_of_scope"}
-{"text": "how do i pay the college fees online", "intent": "out_of_scope"}
+{"text": "when does the hostel gate close", "intent": "college_info"}
+{"text": "how do i pay the college fees online", "intent": "college_info"}
 {"text": "may i know where dr deepa jose sits", "intent": "find_person"}
 {"text": "sir where is the cabin of professor binayak dutta", "intent": "find_person"}
 {"text": "shivangi singh mam is sitting in which room", "intent": "find_person"}
@@ -474,7 +474,7 @@
 {"text": "i need to speak to someone urgently", "intent": "escalate_to_human"}
 {"text": "this robot is not working call someone", "intent": "escalate_to_human"}
 {"text": "where can i find a person to help me", "intent": "escalate_to_human"}
-{"text": "how to reach christ university from the railway station", "intent": "out_of_scope"}
+{"text": "how to reach christ university from the railway station", "intent": "college_info"}
 {"text": "score of the india match", "intent": "out_of_scope"}
 {"text": "can you lend me money", "intent": "out_of_scope"}
 {"text": "what is the meaning of life", "intent": "out_of_scope"}
@@ -495,3 +495,47 @@
 {"text": "will Dr Vijay Arputharaj be free on Monday", "intent": "person_availability"}
 {"text": "is Manasa ma'am available for a meeting on Thursday", "intent": "person_availability"}
 {"text": "is Dr Logeshwaran free on Saturday morning", "intent": "person_availability"}
+{"text": "how much does the MSc AIML programme cost per year", "intent": "college_info"}
+{"text": "tuition fee for BCA", "intent": "college_info"}
+{"text": "total fee for the MSc data science course", "intent": "college_info"}
+{"text": "what is the annual fee for masters in computer science", "intent": "college_info"}
+{"text": "is there an application fee", "intent": "college_info"}
+{"text": "how much do I pay for PhD in computer science", "intent": "college_info"}
+{"text": "fee details for international students", "intent": "college_info"}
+{"text": "what is the fee for the first year of MCA", "intent": "college_info"}
+{"text": "when do admissions open for 2027", "intent": "college_info"}
+{"text": "what is the eligibility for MSc AI and ML", "intent": "college_info"}
+{"text": "how do I get admission to MCA here", "intent": "college_info"}
+{"text": "is there an entrance test for admission", "intent": "college_info"}
+{"text": "where can I fill the admission form", "intent": "college_info"}
+{"text": "last date to apply for PG programmes", "intent": "college_info"}
+{"text": "what is the selection process for masters", "intent": "college_info"}
+{"text": "how long is the MSc AIML programme", "intent": "college_info"}
+{"text": "how many years is the BCA degree", "intent": "college_info"}
+{"text": "does the college have a hostel for boys", "intent": "college_info"}
+{"text": "is accommodation available on campus", "intent": "college_info"}
+{"text": "hostel contact number", "intent": "college_info"}
+{"text": "what scholarships are available for students", "intent": "college_info"}
+{"text": "who do I contact for financial aid", "intent": "college_info"}
+{"text": "fellowship support for research scholars", "intent": "college_info"}
+{"text": "what is the address of the central campus", "intent": "college_info"}
+{"text": "where exactly is christ university located", "intent": "college_info"}
+{"text": "how do I get to the central campus by metro", "intent": "college_info"}
+{"text": "admissions office phone number", "intent": "college_info"}
+{"text": "general enquiry email of the university", "intent": "college_info"}
+{"text": "what is the university's contact number", "intent": "college_info"}
+{"text": "what are the library timings", "intent": "college_info"}
+{"text": "is the central library open on sunday", "intent": "college_info"}
+{"text": "where is the examination office", "intent": "college_info"}
+{"text": "whom to contact about exam results", "intent": "college_info"}
+{"text": "anti ragging helpline number", "intent": "college_info"}
+{"text": "how do I report ragging", "intent": "college_info"}
+{"text": "is there parking for visitors on campus", "intent": "college_info"}
+{"text": "college bus facility for students", "intent": "college_info"}
+{"text": "what is the NDM course about", "intent": "programme_info"}
+{"text": "explain the DAA subject to me", "intent": "programme_info"}
+{"text": "what bus number should I take to reach the campus", "intent": "college_info"}
+{"text": "how far is the airport from the university", "intent": "college_info"}
+{"text": "is there a metro station near christ central campus", "intent": "college_info"}
+{"text": "what is DAA", "intent": "programme_info"}
+{"text": "what is SPR", "intent": "programme_info"}

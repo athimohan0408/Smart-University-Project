@@ -6,7 +6,7 @@ api:
 
 upstream:
   voice_memory_url: http://127.0.0.1:8001   # Portion 2: POST /turn, /receptionist, /session/reset
-  timeout_s: 20                             # first turn can be slow while speech models warm up
+  timeout_s: 60                             # speaking a long answer (fees) takes ~15 s on this PC; first turn is slower still
 
 kiosk:
   id: kiosk-01                # prefix for session ids; one session per visitor
@@ -37,6 +37,7 @@ kiosk:
 map:
   file: data/floor_map.yaml
   places_info: data/places_info.yaml   # what each place is (place cards); who sits where comes from the faculty sheet
+  students: data/students.yaml         # class rosters + electives: "where is <student>?" -> their class's room now
 
 kb:
   # Built by rag-core (`just index`). Read-only: faculty display names (clarification buttons) and their

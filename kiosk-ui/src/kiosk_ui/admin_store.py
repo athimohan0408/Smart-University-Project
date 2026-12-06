@@ -1,8 +1,9 @@
 """What the department office changes from the admin dashboard, kept in ``data/admin/`` (not in git):
 
 - ``users.json``: who can sign in. Passwords are stored only as salted PBKDF2-SHA256 hashes.
-- ``state.json``: announcements, faculty status (on leave, in a meeting ...), closed rooms, place info edits,
-  door photos, the class teachers read from the timetable's Rooms sheet, and the timetable versions.
+- ``state.json``: announcements (for everyone or for one class), faculty status (on leave, in a meeting ...), closed
+  rooms, classrooms the office has opened for use, the lost-and-found list, place info edits, door photos, the class
+  teachers read from the timetable's Rooms sheet, and the timetable versions.
 - ``audit.jsonl``: the change log, one line per change: who, when, what.
 
 Roles: ``admin`` (the department office: everything) and ``faculty`` (can set only their own status).
@@ -44,11 +45,44 @@ class Announcement(BaseModel):
     text: str = Field(min_length=1, max_length=300)
     starts: date
     ends: date | None = None
+    audience: str | None = None  # a class on this floor ("5 MSc AIML", "2 MCA A") or a programme ("MCA"); None: everyone
     created_by: str
     created_at: str
 
     def active(self, today: date) -> bool:
         return self.starts <= today and (self.ends is None or today <= self.ends)
+
+
+class LostItem(BaseModel):
+    """Something handed in to the office: the kiosk answers "I lost my bottle" from the unclaimed ones."""
+    id: str
+    item: str = Field(min_length=1, max_length=120)  # "blue steel water bottle"
+    found_at: str | None = Field(default=None, max_length=120)  # "room 812"
+    found_on: date
+    collect_from: str = Field(min_length=1, max_length=120)
+    claimed_on: date | None = None
+    created_by: str
+    created_at: str
+
+
+Audience = Literal["anyone", "students", "teachers"]
+
+
+class RoomOpening(BaseModel):
+    """The office makes a classroom available for a while (a class cancelled, a room kept for a group): the free-rooms
+    answer treats it as free then, even when the timetable has a class in it."""
+    id: str
+    room: str  # "812"
+    day: date
+    start: str = Field(pattern=r"^\d\d:\d\d$")  # "10:00"
+    end: str = Field(pattern=r"^\d\d:\d\d$")
+    audience: Audience = "anyone"
+    note: str | None = Field(default=None, max_length=200)
+    set_by: str
+    set_at: str
+
+    def covers(self, day: date, hhmm: str) -> bool:
+        return day == self.day and self.start <= hhmm < self.end
 
 
 class FacultyStatus(BaseModel):
@@ -99,6 +133,8 @@ class State(BaseModel):
     rooms_sheet: dict[str, InfoEdit] = {}  # 808-815 from the published timetable's Rooms sheet
     timetable_versions: list[TimetableVersion] = []
     timetable_current: str | None = None
+    lost_found: list[LostItem] = []
+    room_openings: list[RoomOpening] = []
 
 
 def _now() -> str:
@@ -260,3 +296,12 @@ class AdminStore:
     def closure_now(self, place_id: str, today: date) -> Closure | None:
         c = self.state.closed.get(place_id.casefold())
         return c if c is not None and c.active(today) else None
+
+    def lost_unclaimed(self) -> list[LostItem]:
+        """Handed in and not yet collected, newest first."""
+        return sorted((i for i in self.state.lost_found if i.claimed_on is None),
+                      key=lambda i: (i.found_on, i.created_at), reverse=True)
+
+    def opening_at(self, room: str, day: date, hhmm: str) -> RoomOpening | None:
+        """The office has made this classroom available at that time."""
+        return next((o for o in self.state.room_openings if o.room == room and o.covers(day, hhmm)), None)

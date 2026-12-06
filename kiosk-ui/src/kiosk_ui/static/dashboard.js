@@ -10,7 +10,7 @@ const REASONS = {
 const INTENTS = {
   find_person: "Find a person", person_availability: "Availability", find_by_subject: "Who teaches",
   find_room: "Find a room", schedule_query: "Timetable", programme_info: "Programme", event_info: "Events",
-  facility_info: "Facilities", contact_info: "Contact details", escalate_to_human: "Asked for a person",
+  facility_info: "Facilities", contact_info: "Contact details", college_info: "Fees, admissions, campus", escalate_to_human: "Asked for a person",
   out_of_scope: "Out of scope", unknown: "Unknown",
 };
 let mapView = null;

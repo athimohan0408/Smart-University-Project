@@ -1,0 +1,46 @@
+# EXAMPLE roster with made-up students (the tests use it). The real class list is data/students.yaml, kept off
+# GitHub (.gitignore): it has real names and register numbers. Copy this file to students.yaml and fill it in.
+#
+# Only where the class TIMETABLE puts a student, never where they actually are. No email or phone here: the kiosk
+# never gives a student's contact details to a visitor.
+#
+# When the class is in a room comes from the faculty timetable (rag-core's faculty.json, which the admin dashboard
+# updates): every session whose line says "<class.timetable_label> <CODE>", e.g. "9.45 to 11.45 am - 5 MSAIM SP LAB".
+# A session's room: rooms[CODE] if the code is listed there (electives), else the class's own classroom.
+# Electives: a student is in an elective session only if it is one of their electives.
+
+
+classes:
+  - id: 5-msaim
+    name: "5th semester MSc AIML"
+    timetable_label: "5 MSAIM"
+    classroom: "815"
+    subjects:  # codes as the timetable writes them
+      ADA: Advanced Data Analytics
+      TML: TinyML
+      MOT: Modern Optimization Techniques
+      MOP: MLOps
+      SP: Speech Processing
+      SPR: Speech Processing and Recognition
+      SPD: Specialization Project
+    electives: [ADA, TML, MOT, MOP]
+    rooms:  # where each elective is taught (the department's elective room list, 2026-27)
+      ADA: "811"   # MCA Lab
+      TML: "815"
+      MOT: "811"   # MCA Lab
+      MOP: "815"
+    # made-up students, chosen to cover the tricky cases: two "Chris", a surname shared with a teacher (Varghese,
+    # Francis), a name that is also a word (Meet), a spelling variant, a one-word first name (Neha, Patil)
+    students:
+      - {reg: "9900001", name: "Riya Menon", electives: [ADA, MOP]}
+      - {reg: "9900002", name: "Kabir Rao", electives: [TML, MOT]}
+      - {reg: "9900003", name: "Tara Joseph", electives: [TML, MOP]}
+      - {reg: "9900004", name: "Meera Santhosh Kumar", aliases: ["Meera Santosh Kumar"], electives: [ADA, MOT]}
+      - {reg: "9900005", name: "Chris Anand", electives: [ADA, MOP]}
+      - {reg: "9900006", name: "Chris Dsouza", electives: [TML, MOP]}
+      - {reg: "9900007", name: "Sara Varghese", electives: [ADA, MOT]}
+      - {reg: "9900008", name: "Neil Francis", electives: [TML, MOT]}
+      - {reg: "9900009", name: "P R Neha", electives: [TML, MOP]}
+      - {reg: "9900010", name: "Diya Nair", electives: [ADA, MOP]}
+      - {reg: "9900011", name: "Shah Meet", electives: [ADA, MOT]}
+      - {reg: "9900012", name: "Rohan Patil", electives: [ADA, MOP]}

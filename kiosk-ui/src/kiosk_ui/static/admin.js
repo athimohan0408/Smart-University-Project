@@ -1,5 +1,6 @@
 // The admin dashboard (/admin): the department office changes the timetable each semester, faculty status,
-// announcements, closed rooms, place info and door photos. API: /api/admin (admin_api.py).
+// announcements (for everyone or one class), classrooms opened for use, lost and found, closed rooms, place info and
+// door photos. API: /api/admin (admin_api.py).
 "use strict";
 
 const $ = (id) => document.getElementById(id);
@@ -108,8 +109,8 @@ $("forgot").addEventListener("submit", async (e) => {
 $("signout").addEventListener("click", async () => { await call("/logout", { method: "POST" }).catch(() => {}); S.me = null; gate(); });
 
 // ---------- tabs ----------
-const LOADERS = { timetable: loadTimetable, faculty: loadFaculty, announce: loadAnnouncements, places: loadPlaces,
-  accounts: loadAccounts, log: loadLog };
+const LOADERS = { timetable: loadTimetable, faculty: loadFaculty, announce: loadAnnouncements, openings: loadOpenings,
+  lost: loadLost, places: loadPlaces, accounts: loadAccounts, log: loadLog };
 
 function show(tab) {
   if (S.me?.role !== "admin" && !["faculty", "accounts"].includes(tab)) tab = "faculty";
@@ -258,12 +259,21 @@ async function clearStatus(f, button) {
 }
 
 // ---------- announcements ----------
+const loadClasses = () => call("/classes");  // from the timetable in use: changes when a new one is published
+
+function fillSelect(select, options) {  // [[value, label]], keeping the current choice
+  const keep = select.value;
+  select.replaceChildren(...options.map(([value, label]) => el("option", { value }, label)));
+  if (options.some(([value]) => value === keep)) select.value = keep;
+}
+
 async function loadAnnouncements() {
-  const list = await call("/announcements");
+  const [list, classes] = await Promise.all([call("/announcements"), loadClasses()]);
+  fillSelect($("ann-audience"), [["", "Everyone"], ...classes.audiences.map((a) => [a, a])]);
   const today = localDay();
   $("ann-list").replaceChildren(...(list.length ? list.map((a) => {
     const live = a.starts <= today && (!a.ends || today <= a.ends);
-    return el("li", {}, el("p", {}, a.text),
+    return el("li", {}, el("p", {}, a.audience ? el("strong", {}, `${a.audience}: `) : null, a.text),
       el("small", {}, live ? el("span", { class: "badge ok" }, "on the kiosk now") : el("span", { class: "badge" }, a.starts > today ? "later" : "ended"),
         ` ${a.starts}${a.ends ? ` to ${a.ends}` : " onwards"} · ${a.created_by}`),
       el("button", { class: "ghost small", type: "button", onclick: async (e) => {
@@ -275,8 +285,67 @@ async function loadAnnouncements() {
 $("ann-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const d = formData($("ann-form"));
-  const body = { text: d.text, starts: d.starts || null, ends: d.ends || null };
+  const body = { text: d.text, starts: d.starts || null, ends: d.ends || null, audience: d.audience || null };
   if (await act(e.submitter, () => call("/announcements", { method: "POST", body }), "Added.")) { $("ann-form").reset(); loadAnnouncements(); }
+});
+
+// ---------- classrooms opened for use ----------
+const FOR = { anyone: "anyone", students: "students", teachers: "teachers" };
+
+async function loadOpenings() {
+  const [list, classes] = await Promise.all([call("/room-openings"), loadClasses()]);
+  fillSelect($("op-room"), classes.rooms.map((r) => [r.number, `${r.number} · ${r.name}`]));
+  const form = $("op-form");
+  if (!form.elements.day.value) form.elements.day.value = localDay();
+  const now = new Date();
+  const nowDay = localDay(now), nowTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  $("op-list").replaceChildren(...(list.length ? list.map((o) => {
+    const past = o.day < nowDay || (o.day === nowDay && o.end <= nowTime);
+    const live = o.day === nowDay && o.start <= nowTime && nowTime < o.end;
+    return el("li", {}, el("p", {}, el("strong", {}, `Room ${o.room}`), ` · ${o.day} ${o.start} to ${o.end} · for ${FOR[o.audience]}`),
+      o.note ? el("p", {}, o.note) : null,
+      el("small", {}, live ? el("span", { class: "badge ok" }, "open now") : el("span", { class: "badge" }, past ? "over" : "later"),
+        ` ${o.set_by}`),
+      el("button", { class: "ghost small", type: "button", onclick: async (e) => {
+        if (await act(e.target, () => call(`/room-openings/${o.id}`, { method: "DELETE" }), "Removed.")) loadOpenings();
+      } }, past ? "Remove" : "Cancel"));
+  }) : [el("li", { class: "empty" }, "No classrooms opened.")]));
+}
+
+$("op-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const d = formData($("op-form"));
+  const body = { room: d.room, day: d.day, start: d.start, end: d.end, audience: d.audience, note: d.note || null };
+  if (await act(e.submitter, () => call("/room-openings", { method: "POST", body }), "Opened: the kiosk offers it now.")) {
+    $("op-form").elements.note.value = "";
+    loadOpenings();
+  }
+});
+
+// ---------- lost and found ----------
+async function loadLost() {
+  const list = await call("/lost-found");
+  $("lf-list").replaceChildren(...(list.length ? list.map((i) => el("li", {},
+    el("p", {}, el("strong", {}, i.item), i.found_at ? ` · found ${i.found_at}` : "", ` · ${i.found_on}`),
+    el("small", {}, i.claimed_on ? el("span", { class: "badge" }, `collected ${i.claimed_on}`) : el("span", { class: "badge ok" }, "waiting"),
+      ` collect from ${i.collect_from} · ${i.created_by}`),
+    el("button", { class: "ghost small", type: "button", onclick: async (e) => {
+      if (await act(e.target, () => call(`/lost-found/${i.id}/claimed`, { method: "PUT", body: { claimed: !i.claimed_on } }),
+        i.claimed_on ? "Back on the list." : "Marked collected.")) loadLost();
+    } }, i.claimed_on ? "Not collected" : "Collected"),
+    el("button", { class: "ghost small", type: "button", onclick: async (e) => {
+      if (await act(e.target, () => call(`/lost-found/${i.id}`, { method: "DELETE" }), "Removed.")) loadLost();
+    } }, "Remove"))) : [el("li", { class: "empty" }, "Nothing handed in.")]));
+}
+
+$("lf-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const d = formData($("lf-form"));
+  const body = { item: d.item, found_at: d.found_at || null, found_on: d.found_on || null, collect_from: d.collect_from || null };
+  if (await act(e.submitter, () => call("/lost-found", { method: "POST", body }), "Added: the kiosk knows about it now.")) {
+    $("lf-form").reset();
+    loadLost();
+  }
 });
 
 // ---------- rooms and places ----------

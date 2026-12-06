@@ -15,6 +15,7 @@ def settings(tmp_path: Path) -> Settings:
     """Real settings and map, with every log redirected into tmp_path."""
     raw = yaml.safe_load((MODULE_ROOT / "config" / "settings.yaml").read_text(encoding="utf-8"))
     raw["map"]["file"] = str(MODULE_ROOT / "data" / "floor_map.yaml")
+    raw["map"]["students"] = str(MODULE_ROOT / "data" / "students.example.yaml")  # made-up; the real one isn't in git
     raw["kiosk"]["speak"] = False  # no voice model in tests (the greeting would load Piper)
     raw["api"]["host"] = "127.0.0.1"  # not on the network: no Wi-Fi address in QR codes unless a test asks
     raw["logs"] = {"ui_events": str(tmp_path / "ui_events.jsonl"), "rag_queries": str(tmp_path / "queries.jsonl"),

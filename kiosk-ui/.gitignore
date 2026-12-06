@@ -3,3 +3,6 @@ logs/
 reports/evaluation_results.jsonl
 # the admin dashboard's accounts, changes and timetable versions (data/admin/): live data, never commit
 data/admin/
+
+# the real class list (names, register numbers): stays on the kiosk computer, never on GitHub
+data/students.yaml

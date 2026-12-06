@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 const INTENT_LABELS = {
   find_person: "Finding a faculty member", person_availability: "Consultation hours",
   find_by_subject: "Who teaches a subject", find_room: "Finding a room", schedule_query: "Timetable",
-  programme_info: "Programme", event_info: "Event", facility_info: "Facility", contact_info: "Contact details",
+  programme_info: "Programme", event_info: "Event", facility_info: "Facility", contact_info: "Contact details", college_info: "From the university website",
   escalate_to_human: "Receptionist", out_of_scope: "Other question",
 };
 
@@ -833,7 +833,7 @@ function touch() {
 async function loadNotices() {
   let list = [];
   try { list = await api("/api/announcements"); } catch { /* keep the last ones */ return; }
-  state.notices = list.map((a) => a.text);
+  state.notices = list.map((a) => (a.audience ? `${a.audience}: ${a.text}` : a.text));
   state.noticeIndex = 0;
   showNotice();
 }

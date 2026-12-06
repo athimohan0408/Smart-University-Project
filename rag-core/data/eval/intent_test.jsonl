@@ -119,12 +119,22 @@
 {"text": "get me a human", "intent": "escalate_to_human"}
 {"text": "please call the office staff", "intent": "escalate_to_human"}
 {"text": "what is the weather today", "intent": "out_of_scope"}
-{"text": "fee structure for MCA course", "intent": "out_of_scope"}
+{"text": "fee structure for MCA course", "intent": "college_info"}
 {"text": "who won the cricket match yesterday", "intent": "out_of_scope"}
-{"text": "hostel fees for first year", "intent": "out_of_scope"}
+{"text": "hostel fees for first year", "intent": "college_info"}
 {"text": "Can you help me solve this python error?", "intent": "out_of_scope"}
 {"text": "what is the capital of australia", "intent": "out_of_scope"}
 {"text": "placement statistics of last year", "intent": "out_of_scope"}
 {"text": "bus timings to majestic", "intent": "out_of_scope"}
-{"text": "when will the semester exam results come", "intent": "out_of_scope"}
+{"text": "when will the semester exam results come", "intent": "college_info"}
 {"text": "book a cab for me", "intent": "out_of_scope"}
+{"text": "my daughter wants to join BCA, what will it cost us", "intent": "college_info"}
+{"text": "can someone from Kerala apply for the masters programme here", "intent": "college_info"}
+{"text": "do first year students get a room in the university hostel", "intent": "college_info"}
+{"text": "are there any merit based scholarships", "intent": "college_info"}
+{"text": "what's the postal address of christ central campus", "intent": "college_info"}
+{"text": "what is the phone number of the admission office", "intent": "college_info"}
+{"text": "till what time does the main library stay open", "intent": "college_info"}
+{"text": "what will the stock market do next week", "intent": "out_of_scope"}
+{"text": "translate this sentence into french for me", "intent": "out_of_scope"}
+{"text": "which phone should I buy under twenty thousand", "intent": "out_of_scope"}

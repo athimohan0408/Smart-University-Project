@@ -532,7 +532,9 @@ class Retriever:
             pool = self._rerank(question, pool)
         lap("rerank")
 
-        facts = [self._fact(c, rank) for rank, c in enumerate(pool[: self._cfg.top_k], start=1)]
+        # website statements are many and short; the composer narrows them by topic and programme
+        keep = self._cfg.college_top_k if intent == Intent.COLLEGE_INFO else self._cfg.top_k
+        facts = [self._fact(c, rank) for rank, c in enumerate(pool[:keep], start=1)]
         timings["total"] = (time.perf_counter() - start) * 1000
         return RetrievalResult(
             facts=facts,

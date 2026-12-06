@@ -26,6 +26,7 @@ from rag_core.kb.parsing import dedupe, is_room_number, slugify
 
 if TYPE_CHECKING:
     from rag_core.kb.campus import CampusKB, Place
+    from rag_core.kb.college import CollegeKB
 
 
 class FactCategory(StrEnum):
@@ -39,6 +40,7 @@ class FactCategory(StrEnum):
     COURSE = "course"
     EVENT = "event"
     FACILITY = "facility"
+    COLLEGE_INFO = "college_info"
 
 
 # Categories whose source is optional: they come only from the verified campus sheet (kb/campus.py).
@@ -479,11 +481,12 @@ def _course_facts(faculty: Sequence[Faculty], ctx: FactContext, describe: _Descr
 # --------------------------------------------------------------------------- entry point
 
 
-def build_facts(kb: FacultyKB, ctx: FactContext, campus: CampusKB | None = None) -> list[Fact]:
+def build_facts(kb: FacultyKB, ctx: FactContext, campus: CampusKB | None = None,
+                college: CollegeKB | None = None) -> list[Fact]:
     """All facts in a fixed order; fact ids are derived only from the data, so rebuilds match.
 
     ``campus``: verified places and events (kb/campus.py). Without it, or with an empty sheet, the
-    facts are exactly the faculty-only ones.
+    facts are exactly the faculty-only ones. ``college``: website facts (kb/college.py), appended last.
     """
     from rag_core.kb.campus import build_campus_facts, programme_places
 
@@ -508,6 +511,10 @@ def build_facts(kb: FacultyKB, ctx: FactContext, campus: CampusKB | None = None)
     facts.extend(_course_facts(kb.faculty, ctx, describe, source))
     if campus is not None:
         facts.extend(build_campus_facts(campus, ctx.home_block, ctx.home_floor))
+    if college is not None:
+        from rag_core.kb.college import build_college_facts
+
+        facts.extend(build_college_facts(college))
 
     ids = [f.fact_id for f in facts]
     if dupes := sorted({i for i in ids if ids.count(i) > 1}):
