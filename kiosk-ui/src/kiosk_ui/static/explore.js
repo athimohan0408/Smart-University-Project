@@ -5,12 +5,11 @@
 
 const explore = { places: null, card: null };
 const GROUP_TITLES = {
-  rooms: "Classrooms, the lab and offices", cabins: "Faculty cabins · Faculty Staff Room C816",
+  rooms: "Classrooms, the lab and offices", cabins: "Faculty cabins in the Faculty Staff Room (C816)",
   facilities: "Lifts, stairs, washrooms and more", areas: "Areas",
 };
 const GROUP_KICKERS = { rooms: "Room", cabins: "Faculty cabin", facilities: "On this floor", areas: "Area" };
 
-const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
 
 async function loadPlaces() {
   if (!explore.places) explore.places = await api("/api/places");
@@ -117,7 +116,6 @@ async function nearest(what) {
 // ---------- explore the floor ----------
 async function openExplore() {
   touch();
-  if (typeof onIntro === "function" && onIntro()) enterChat();
   $("explore-search").value = "";
   $("explore-overlay").hidden = false;
   try { renderList(await loadPlaces(), ""); } catch { $("explore-list").textContent = "The list isn't available right now."; }
@@ -202,9 +200,9 @@ function openCodes() {
     card.className = "code-card";
     const box = document.createElement("div");
     box.className = "qr-code";
-    const cap = document.createElement("figcaption");
-    cap.textContent = s.id === "kiosk" ? "At this kiosk" : `At ${s.name}`;
-    card.append(box, cap);
+    const caption = document.createElement("figcaption");
+    caption.textContent = s.id === "kiosk" ? "At this kiosk" : `At ${s.name}`;
+    card.append(box, caption);
     grid.append(card);
     QR.render(box, `${base}/go?from=${encodeURIComponent(s.id)}`, { cell: 5 });
   }

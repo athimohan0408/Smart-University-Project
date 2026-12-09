@@ -72,7 +72,7 @@ function bars(container, entries, label = (k) => k) {
 function hourChart(counts) {
   const W = 720, H = 200, L = 30, B = 22, T = 10;
   const max = Math.max(1, ...counts);
-  const step = (W - L) / 24, bw = step - 2;
+  const step = (W - L) / 24, bw = step * 0.62;  // a column takes part of its hour: the chart stays light
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -91,8 +91,8 @@ function hourChart(counts) {
     add("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end", class: "axis" }, v);
   }
   counts.forEach((c, h) => {
-    const x = L + h * step + 1;
-    const hit = add("rect", { x: x - 1, y: T, width: step, height: H - B - T, class: "hit" });
+    const x = L + h * step + (step - bw) / 2;
+    const hit = add("rect", { x: L + h * step, y: T, width: step, height: H - B - T, class: "hit" });
     if (c) {
       const top = y(c), r = Math.min(4, bw / 2, H - B - top);
       add("path", { class: "col", d: `M${x},${H - B} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${H - B} Z` });

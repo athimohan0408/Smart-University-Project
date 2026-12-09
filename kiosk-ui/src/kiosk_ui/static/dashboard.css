@@ -1,41 +1,50 @@
-.filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.filters label { color: var(--muted); }
-.filters select { font: inherit; padding: .5em .8em; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--text); }
-.dash { padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
-@media (max-width: 700px) { .dash { padding: 16px; } }
-.meta { color: var(--muted); margin: 0 0 14px; font-size: .9rem; }
+/* The analytics dashboard: glass cards on the kiosk's daylight page. The data is about visitors, so the marks are
+   teal (the visitor's colour); the mark under the pointer turns signal orange. One series everywhere, so no legend. */
+.filters { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.filters label { color: var(--ink-2); font-size: .9rem; }
+.filters select { font: inherit; font-weight: 600; padding: .45em 2.2em .45em 1em; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f1f1c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right .7em center / 1em;
+  color: var(--ink); appearance: none; -webkit-appearance: none; }
+.dash { padding: 0 var(--gutter) 40px; max-width: 1400px; margin: 0 auto; }
+.meta { color: var(--ink-2); margin: 0 0 14px; font-size: .9rem; }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-bottom: 18px; }
-.tile { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--navy); border-radius: var(--radius); padding: 14px 16px; }
-.tile .k { color: var(--gold-deep); font-size: .7rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
-.tile .v { color: var(--navy); font: 600 2.1rem/1.1 var(--serif); font-variant-numeric: tabular-nums; margin-top: 2px; }
-.tile .s { color: var(--muted); font-size: .8rem; }
+/* the headline numbers */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); border-radius: var(--r-m); padding: 14px 16px 12px; }
+.tile .k { color: var(--ink-2); font-size: .85rem; font-weight: 600; }
+.tile .v { color: var(--ink); font: 600 2.1rem/1.1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.tile .s { color: var(--ink-2); font-size: .8rem; margin-top: 2px; }
 
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .grid .wide { grid-column: 1 / -1; }
 @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
-.card h2 { font-size: 1.2rem; margin-bottom: 12px; color: var(--navy); padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-.hint { color: var(--muted); font-size: .85rem; margin: 0 0 10px; }
-.empty { color: var(--muted); font-style: italic; }
+.card h2 { font-size: 1.15rem; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.hint { color: var(--ink-2); font-size: .85rem; margin: 0 0 10px; }
+.empty { color: var(--ink-2); font-style: italic; }
 
-.bars { display: grid; gap: 6px; }
+/* horizontal bars: a faint track, the bar rounded at its data end only */
+.bars { display: grid; gap: 7px; }
 .bar-row { display: grid; grid-template-columns: minmax(90px, 38%) 1fr auto; gap: 10px; align-items: center; font-size: .9rem; }
-.bar-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
-.bar-row .track { height: 14px; }
-.bar-row .fill { height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; min-width: 2px; }
-.bar-row .val { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 2.5em; text-align: right; }
+.bar-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.bar-row .track { height: 12px; background: var(--tint); border-radius: 0 999px 999px 0; }
+.bar-row .fill { height: 100%; background: var(--here); border-radius: 0 4px 4px 0; min-width: 3px; transition: background-color .15s; }
+.bar-row:hover .fill { background: var(--signal); }
+.bar-row .val { font-variant-numeric: tabular-nums; color: var(--ink-2); min-width: 2.5em; text-align: right; }
 
+/* the hourly chart */
 .chart svg { width: 100%; height: auto; display: block; }
 .chart .grid-line { stroke: var(--line); stroke-width: 1; }
-.chart .axis { fill: var(--muted); font: 11px var(--font); }
-.chart .col { fill: var(--accent); }
+.chart .axis { fill: var(--ink-2); font: 11px var(--text); }
+.chart .col { fill: var(--here); transition: fill .15s; }
 .chart .hit { fill: transparent; }
-.chart .hit:hover + .col, .chart .col.hover { fill: var(--gold); }
+.chart .hit:hover + .col, .chart .col.hover { fill: var(--signal); }
 
 .table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-.table th { text-align: left; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); padding: 6px 4px; }
-.table td { border-bottom: 1px solid var(--line); padding: 6px 4px; vertical-align: top; }
+.table th { text-align: left; color: var(--ink-2); font-weight: 600; border-bottom: 1px solid var(--line-strong); padding: 6px 4px; }
+.table td { border-bottom: 1px solid var(--line); padding: 7px 4px; vertical-align: top; }
 .table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .small-map { margin-top: 12px; }
 
-.tip { position: fixed; pointer-events: none; background: var(--text); color: var(--bg); padding: 6px 10px; border-radius: 8px; font-size: .85rem; z-index: 5; }
+.tip { position: fixed; pointer-events: none; background: var(--ink); color: #fff; padding: 6px 10px; border-radius: var(--r-s);
+  font-size: .85rem; z-index: 5; box-shadow: 0 .4rem 1.2rem rgba(15, 31, 28, .25); }

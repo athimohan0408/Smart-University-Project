@@ -113,8 +113,9 @@ def test_analytics_names_people_and_their_offices(client):
 
 
 def test_pages_link_versioned_static_files(client):
-    html = client.get("/").text
-    assert re.search(r'/static/kiosk\.js\?v=[0-9a-f]+"', html) and re.search(r'/static/common\.css\?v=[0-9a-f]+"', html)
+    html = client.get("/").text  # the kiosk screen has its own stylesheet; the dashboards share common.css
+    assert re.search(r'/static/kiosk\.js\?v=[0-9a-f]+"', html) and re.search(r'/static/kiosk\.css\?v=[0-9a-f]+"', html)
+    assert re.search(r'/static/common\.css\?v=[0-9a-f]+"', client.get("/dashboard").text)
     assert client.get("/").headers["cache-control"] == "no-cache"
 
 

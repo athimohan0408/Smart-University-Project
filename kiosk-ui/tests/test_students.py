@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from kiosk_ui.config import MODULE_ROOT
 from kiosk_ui.server import create_app
-from kiosk_ui.students import StudentBook
+from kiosk_ui.students import Student, StudentBook
 
 ROSTER = MODULE_ROOT / "data" / "students.example.yaml"  # made-up students; the real list stays off GitHub
 REAL = MODULE_ROOT / "data" / "students.yaml"
@@ -47,11 +47,42 @@ def test_roster_is_the_whole_class_with_one_elective_from_each_bucket():
     students = raw["students"]
     assert len(students) == 56 and len({s["reg"] for s in students}) == 56
     for s in students:
-        assert len(s["electives"]) == 2
-        assert (s["electives"][0] in ("ADA", "TML")) and (s["electives"][1] in ("MOT", "MOP"))
-        assert "email" not in s  # never handed to a visitor
-    count = lambda code: sum(code in s["electives"] for s in students)
-    assert (count("ADA"), count("TML"), count("MOT"), count("MOP")) == (28, 28, 24, 32)  # the department's lists
+        assert "email" not in s and "phone" not in s  # never handed to a visitor
+        if s.get("electives"):  # a class list may not say who takes which elective; when it does, one from each bucket
+            assert len(s["electives"]) == 2
+            assert (s["electives"][0] in ("ADA", "TML")) and (s["electives"][1] in ("MOT", "MOP"))
+    if all(s.get("electives") for s in students):
+        count = lambda code: sum(code in s["electives"] for s in students)
+        assert (count("ADA"), count("TML"), count("MOT"), count("MOP")) == (28, 28, 24, 32)  # the department's lists
+
+
+@pytest.mark.skipif(not REAL.exists(), reason="the real class list is kept off GitHub")
+def test_every_student_on_the_real_list_is_found_by_full_name_or_register_number(tmp_path):
+    book = StudentBook.load(REAL, tmp_path / "no-timetable.json")
+    for s in book.students:
+        for asked in (f"where is {s.name}?", f"which class is {s.reg} in"):
+            found, _ = book.match(asked, TEACHERS)
+            assert [x.reg for x in found] == [s.reg], asked
+
+
+def test_a_student_whose_electives_are_not_known_gets_the_choices_not_a_guess(book):
+    book.students.append(Student(reg="9900099", name="Kiran Das", class_id="5-msaim", electives=[], names=["Kiran Das"]))
+    # Monday 11:45: MOT or MLOps. Both named with their rooms; no route, because either could be wrong
+    a = book.answer("where is Kiran Das", at("Monday", "12:00"), TEACHERS)
+    assert "MLOps in room 815" in a.text and "Modern Optimization Techniques in room 811" in a.text
+    assert "until 12:45" in a.text and "don't know which one Kiran Das takes" in a.text and a.room_id is None
+    # a period everyone has is answered as before, with its route
+    a = book.answer("where is Kiran Das", at("Monday", "10:00"), TEACHERS)
+    assert "the Speech Processing lab" in a.text and a.room_id == "room:815"
+    # Saturday 10:00: only ADA (and its lab) is on: one choice, for those who take it
+    a = book.answer("where is Kiran Das", at("Saturday", "10:30"), TEACHERS)
+    assert "Advanced Data Analytics in room 811, for the students who take it" in a.text and a.room_id is None
+    # nothing now: the next period is Thursday's elective, both choices named
+    a = book.answer("where is Kiran Das", at("Monday", "13:00"), TEACHERS)
+    assert "next class is an elective on Thursday at 11:45" in a.text and "TinyML in room 815" in a.text
+    assert a.room_id is None
+    # a student with electives listed is unchanged
+    assert book.answer("where is Riya Menon", at("Monday", "12:00"), TEACHERS).room_id == "room:815"
 
 
 def test_elective_rooms_follow_each_students_own_electives(book):
@@ -90,6 +121,13 @@ def test_shared_names_ask_which_one(book):
     a = book.answer("where can I find Chris", at("Monday", "12:00"), TEACHERS)
     assert a.outcome == "clarification" and a.room_id is None
     assert a.options == ["Where is Chris Anand?", "Where is Chris Dsouza?"]
+    assert book.answer("Chris", at("Monday", "12:00"), TEACHERS).outcome == "clarification"
+
+
+def test_just_a_name_typed_at_the_kiosk_means_where_is_that_student(book):
+    for typed in ("Riya", "riya menon", "Menon Riya", "Riya Menon.", "9900001"):
+        a = book.answer(typed, at("Monday", "12:00"), TEACHERS)
+        assert a is not None and a.text.startswith("Riya Menon") and a.room_id == "room:815", typed
 
 
 def test_teachers_names_and_the_visitors_own_name_are_left_alone(book):
@@ -97,9 +135,11 @@ def test_teachers_names_and_the_visitors_own_name_are_left_alone(book):
     assert book.answer("I want to meet Jobin Francis", at("Monday", "12:00"), TEACHERS) is None  # not Neil Francis
     assert book.answer("where is Neha", at("Monday", "12:00"), TEACHERS) is None  # Dr Neha Singhal first
     assert book.answer("where is the student Neha", at("Monday", "12:00"), TEACHERS).text.startswith("P R Neha")
+    assert book.answer("where is P R Neha", at("Monday", "12:00"), TEACHERS).text.startswith("P R Neha")  # whole name
     assert book.answer("my name is Diya, where is room 815", at("Monday", "12:00"), TEACHERS) is None
     assert book.answer("I want to meet the dean", at("Monday", "12:00"), TEACHERS) is None  # "Shah Meet"
-    assert book.answer("Riya", at("Monday", "12:00"), TEACHERS) is None  # one word and no question
+    assert book.answer("thanks Riya", at("Monday", "12:00"), TEACHERS) is None  # a name, but no question
+    assert book.answer("Neha", at("Monday", "12:00"), TEACHERS) is None  # a teacher's name too: Dr Neha Singhal first
     assert book.answer("where is Dr Ashwini Patil?", at("Monday", "12:00"), TEACHERS) is None  # not Rohan Patil
     assert book.answer("where is Dr Patil", at("Monday", "12:00"), TEACHERS) is None
     assert book.answer("where is Patil?", at("Monday", "12:00"), TEACHERS).text.startswith("Rohan Patil")
