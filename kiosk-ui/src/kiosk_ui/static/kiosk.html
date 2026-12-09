@@ -3,30 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
   <title>Smart University AI Receptionist</title>
   <link rel="icon" href="/static/christ-logo.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap">
-  <link rel="stylesheet" href="/static/common.css">
+  <!-- fonts, icons and the 3D library are all served from this kiosk (static/vendor/): nothing here needs the internet -->
+  <link rel="preload" href="/static/vendor/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/vendor/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/kiosk.css">
-  <!-- the 3D floor view (floor3d.js) imports Three.js by these names, loaded only when 3D is switched on -->
+  <!-- the 3D floor view (floor3d.js) imports Three.js by these names, loaded only when the map is first shown -->
   <script type="importmap">
-    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-                   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+    { "imports": { "three": "/static/vendor/three/three.module.min.js",
+                   "three/addons/": "/static/vendor/three/addons/" } }
   </script>
 </head>
-<body class="kiosk">
-  <header class="masthead">
-    <img class="logo" src="/static/christ-logo.png" alt="CHRIST (Deemed to be University)">
-    <div class="masthead-title">
-      <h1>AI Receptionist</h1>
-      <div class="where">Smart University · Central Block, 8th Floor</div>
+<body class="kiosk" data-view="intro" data-mode="idle">
+  <!-- icons: Lucide 0.460 (ISC licence), drawn inline so they need no request -->
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/> <circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/> <path d="M12 19V5"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/> <path d="M19 10v2a7 7 0 0 1-14 0v-2"/> <line x1="12" x2="12" y1="19" y2="22"/></symbol>
+    <symbol id="i-mic-off" viewBox="0 0 24 24"><line x1="2" x2="22" y1="2" y2="22"/> <path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/> <path d="M5 10v2a7 7 0 0 0 12 5"/> <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/> <path d="M9 9v3a3 3 0 0 0 5.12 2.12"/> <line x1="12" x2="12" y1="19" y2="22"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/> <path d="M15 5.764v15"/> <path d="M9 3.236v15"/></symbol>
+    <symbol id="i-concierge-bell" viewBox="0 0 24 24"><path d="M3 20a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1Z"/> <path d="M20 16a8 8 0 1 0-16 0"/> <path d="M12 4v4"/> <path d="M10 4h4"/></symbol>
+    <symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/> <path d="M3 3v5h5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/> <path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></symbol>
+    <symbol id="i-navigation" viewBox="0 0 24 24"><polygon points="3 11 22 2 13 21 11 13 3 11"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-thumbs-up" viewBox="0 0 24 24"><path d="M7 10v12"/> <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></symbol>
+    <symbol id="i-thumbs-down" viewBox="0 0 24 24"><path d="M17 14V2"/> <path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/> <rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+    <symbol id="i-smartphone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/> <path d="M12 18h.01"/></symbol>
+    <symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/> <circle cx="12" cy="10" r="3"/></symbol>
+    <symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/> <path d="M12 9v4"/> <path d="M12 17h.01"/></symbol>
+    <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/> <path d="m9 12 2 2 4-4"/></symbol>
+  </svg>
+
+  <header class="top">
+    <div class="brand">
+      <img class="logo" src="/static/christ-logo.png" alt="CHRIST (Deemed to be University)">
+      <p class="brand-where"><strong>8th Floor</strong><span>Central Block</span></p>
     </div>
-    <div class="masthead-right">
-      <span id="wake" class="wake-badge" hidden>Watching for visitors</span>
-      <button id="a11y" class="a11y-toggle" type="button" aria-pressed="false"
-              title="Larger text, stronger colours, slower speech and step-free routes">Aa Easy view</button>
+    <div class="top-right">
+      <span id="wake" class="wake-badge" hidden><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>Watching for visitors</span>
+      <button id="a11y" class="pill-btn" type="button" aria-pressed="false"
+              title="Larger text, stronger contrast, slower speech and a slower walkthrough">Easy view</button>
       <span id="status" class="status" title="Connection to the receptionist service"><i></i><span class="status-text">Connecting…</span></span>
       <time id="clock" class="clock"></time>
     </div>
@@ -38,114 +61,83 @@
     <span id="notice-text"></span>
   </div>
 
-  <!-- 1. Welcome: the robot greets the visitor -->
-  <section id="intro" class="intro" aria-label="Welcome">
-    <div class="sign">
-      <div class="sign-floor" aria-hidden="true">
-        <span class="sign-numeral">8</span>
-        <span class="sign-caption">Central Block<br>Eighth Floor</span>
-      </div>
-      <div id="intro-slot" class="robot-slot">
-        <button id="robot" class="robot entering" data-mode="idle" type="button"
-                aria-label="Robot receptionist. Tap me to hear the greeting again.">
-          <svg viewBox="0 0 200 250" aria-hidden="true">
-            <ellipse class="r-shadow" cx="100" cy="240" rx="46" ry="5"/>
-            <g class="r-bot">
-              <g class="r-arm r-arm-l"><rect x="28" y="152" width="18" height="54" rx="9"/></g>
-              <g class="r-arm r-arm-r"><rect x="154" y="152" width="18" height="54" rx="9"/></g>
-              <rect class="r-body" x="56" y="144" width="88" height="76" rx="14"/>
-              <circle class="r-core" cx="100" cy="180" r="16"/>
-              <text class="r-core-label" x="100" y="186">8</text>
-              <rect class="r-neck" x="90" y="132" width="20" height="14"/>
-              <g class="r-head">
-                <line class="r-antenna" x1="100" y1="42" x2="100" y2="22"/>
-                <circle class="r-bulb" cx="100" cy="16" r="7"/>
-                <rect class="r-ear" x="28" y="74" width="12" height="30" rx="4"/>
-                <rect class="r-ear" x="160" y="74" width="12" height="30" rx="4"/>
-                <rect class="r-skull" x="40" y="42" width="120" height="92" rx="18"/>
-                <rect class="r-face" x="54" y="56" width="92" height="64" rx="10"/>
-                <g class="r-gaze">
-                  <g class="r-eyes">
-                    <rect class="r-eye" x="72" y="74" width="18" height="20" rx="5"/>
-                    <rect class="r-eye" x="110" y="74" width="18" height="20" rx="5"/>
-                  </g>
-                </g>
-                <rect class="r-mouth" x="86" y="104" width="28" height="5" rx="2.5"/>
-              </g>
-            </g>
-          </svg>
-        </button>
-      </div>
-    </div>
+  <div class="shell">
+    <div class="stage">
+      <!-- the voice: still while it waits, moving while it listens, thinks and speaks (orb.js) -->
+      <button id="orb" class="orb" type="button" aria-label="Hear the welcome again"></button>
+      <p id="orb-status" class="orb-status" aria-live="polite"></p>
 
-    <div class="intro-copy">
-      <p class="kicker">Welcome</p>
-      <h2 id="intro-title">Hello, welcome to the 8th floor.</h2>
-      <p id="intro-line" class="lede" aria-live="polite"></p>
-      <div class="intro-actions">
-        <button id="intro-mic" class="btn btn-gold" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
-          Speak to me
-        </button>
-        <button id="intro-ask" class="btn btn-line" type="button">Type a question <span aria-hidden="true">→</span></button>
-      </div>
-      <button id="tap-start" class="tap-start" type="button" hidden>Touch the screen to hear me</button>
-    </div>
-  </section>
-
-  <!-- 2. The conversation -->
-  <main id="chat" class="layout" hidden>
-    <section class="pane conversation" aria-label="Conversation">
-      <div id="stage" class="stage">
-        <div id="stage-slot" class="robot-slot"></div>
-        <div class="say" aria-live="polite">
-          <h2 id="robot-title">How can I help you?</h2>
-          <p id="robot-line">Ask me where a faculty member sits, when you can meet them, who teaches a subject,
-            or how to reach a room.</p>
+      <!-- 1. Welcome: the greeting, spoken and captioned, and a few questions to start from -->
+      <section id="intro" class="intro" aria-label="Welcome">
+        <h1 id="intro-title">Welcome to the eighth floor.</h1>
+        <p id="intro-line" class="lede" aria-live="polite"></p>
+        <p id="intro-at" class="intro-at" hidden></p>
+        <button id="tap-start" class="tap-start" type="button" hidden>Touch the screen to hear me</button>
+        <div id="welcome" class="starters">
+          <p class="starters-label">People often ask</p>
+          <ul id="suggestions" class="chips">
+            <li><button class="chip" type="button">Where is Dr Nisha Varghese's cabin?</button></li>
+            <li><button class="chip" type="button">Is Dr Deepa V Jose free on Friday?</button></li>
+            <li><button class="chip" type="button">Where is room 877?</button></li>
+            <li><button class="chip" type="button">Who teaches DSA?</button></li>
+          </ul>
+          <button id="explore-open" class="text-link" type="button">Browse every room, lift and washroom on this floor</button>
         </div>
-      </div>
+      </section>
 
-      <div id="welcome" class="welcome">
-        <p class="kicker">Try asking</p>
-        <ol class="chips" id="suggestions">
-          <li><button class="chip" type="button">Where is Dr Nisha Varghese's cabin?</button></li>
-          <li><button class="chip" type="button">Is Dr Deepa V Jose free on Friday?</button></li>
-          <li><button class="chip" type="button">Where is room 877?</button></li>
-          <li><button class="chip" type="button">Who teaches DSA?</button></li>
-        </ol>
-        <button id="explore-open" class="btn btn-line explore-open" type="button">Explore the floor: every room, lift and washroom</button>
-      </div>
+      <!-- 2. The conversation: the question just asked and its answer; earlier ones scroll away above -->
+      <main id="chat" class="chat" hidden>
+        <div id="thread" class="thread" aria-live="polite"></div>
+        <section id="facts-panel" class="facts-panel" aria-label="About this answer" hidden>
+          <dl id="facts" class="facts"></dl>
+        </section>
+      </main>
 
-      <div id="thread" class="thread" aria-live="polite"></div>
-
-      <form id="ask" class="ask" autocomplete="off">
+      <div class="dock">
+        <form id="ask" class="ask" autocomplete="off">
+          <input id="question" name="question" type="text" placeholder="Type your question, or tap the microphone"
+                 aria-label="Your question" maxlength="300" enterkeyhint="send">
+          <button class="send" type="submit" aria-label="Ask">
+            <svg class="icon" aria-hidden="true"><use href="#i-arrow-up"/></svg>
+          </button>
+        </form>
         <button id="mic" class="mic" type="button" aria-label="Speak your question" title="Tap to speak">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
+          <svg class="icon on" aria-hidden="true"><use href="#i-mic"/></svg>
+          <svg class="icon muted" aria-hidden="true"><use href="#i-mic-off"/></svg>
         </button>
-        <input id="question" name="question" type="text" placeholder="Type your question, or tap the microphone"
-               aria-label="Your question" maxlength="300">
-        <button class="btn btn-navy send" type="submit">Ask</button>
-      </form>
-
-      <div class="footer-actions">
-        <button id="human" class="human" type="button">Talk to the receptionist</button>
-        <button id="newvisitor" class="ghost" type="button">Start over</button>
-      </div>
-    </section>
-
-    <aside class="details" aria-label="Directions and details">
-      <section class="board">
-        <div class="board-head">
-          <div>
-            <p class="kicker">Find your way</p>
-            <h2 id="details-title">Floor map</h2>
-          </div>
-          <div class="board-tools">
-            <span id="map-warning" class="badge warn" hidden>Not to scale</span>
-            <button id="view3d" class="btn btn-line-light small-btn" type="button" aria-pressed="false">3D view</button>
-            <button id="explore-btn" class="btn btn-line-light small-btn" type="button">Explore</button>
-          </div>
+        <div class="dock-actions">
+          <button id="map-toggle" class="dock-btn" type="button" aria-pressed="false">
+            <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span>Floor map</span>
+          </button>
+          <button id="human" class="dock-btn" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-concierge-bell"/></svg><span>Call the receptionist</span>
+          </button>
+          <button id="newvisitor" class="dock-btn end" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-rotate-ccw"/></svg><span>Start over</span>
+          </button>
         </div>
+      </div>
+      <p class="footnote">Answers come only from verified department data. If something can't be verified, the receptionist at the desk will help you.</p>
+    </div>
+
+    <!-- 3. The floor: shown when an answer has somewhere to go, or when the visitor asks for the map -->
+    <aside id="wayfinder" class="wayfinder" aria-label="Floor map and directions" hidden>
+      <header class="wf-head">
+        <div class="wf-title">
+          <h2 id="details-title">Floor map</h2>
+          <p id="wf-meta" class="wf-meta"></p>
+        </div>
+        <div class="wf-tools">
+          <button id="view3d" class="pill-btn" type="button" aria-pressed="false">3D view</button>
+          <button id="explore-btn" class="pill-btn" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>All places
+          </button>
+          <button id="wf-close" class="icon-btn" type="button" aria-label="Close the map">
+            <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="wf-map">
         <div id="map" class="map" role="img" aria-label="Map of the 8th floor"></div>
         <div id="map3d" class="map3d" hidden aria-label="3D view of the 8th floor: drag to turn it, pinch to zoom, tap a room"></div>
         <div class="legend" aria-hidden="true">
@@ -153,10 +145,17 @@
           <span><i class="dot dest"></i>Destination</span>
           <span><i class="line"></i>Your route</span>
         </div>
+        <span id="map-warning" class="map-note" hidden>Not to scale</span>
+      </div>
+      <div id="wf-route" class="wf-route" hidden>
         <ol id="steps" class="steps"></ol>
+      </div>
+      <footer class="wf-foot">
         <div class="panel-actions">
-          <button id="nav-start" class="btn btn-gold" type="button" hidden>&#9654; Show me the way</button>
-          <button id="pano-btn" class="btn btn-line-light" type="button" hidden>360° view</button>
+          <button id="nav-start" class="btn btn-main" type="button" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-navigation"/></svg>Show me the way
+          </button>
+          <button id="pano-btn" class="btn btn-quiet" type="button" hidden>360° view</button>
         </div>
         <!-- QR: these directions (or, with no route, the floor's directions) on the visitor's phone -->
         <div id="phone-qr" class="phone-qr" hidden>
@@ -164,21 +163,19 @@
           <div>
             <strong id="phone-qr-title">Directions on your phone</strong>
             <span id="phone-qr-text">Scan to find any room on this floor from your phone.</span>
-            <button id="codes-open" class="link-btn" type="button">QR codes for the lifts and stairs</button>
+            <button id="codes-open" class="text-link" type="button">QR codes for the lifts and stairs</button>
           </div>
         </div>
-      </section>
-      <section class="pane" id="facts-panel" hidden>
-        <p class="kicker">Details</p>
-        <dl id="facts" class="facts"></dl>
-      </section>
+      </footer>
     </aside>
-  </main>
+  </div>
 
-  <footer class="footnote">Answers come only from verified department data. If something can't be verified, the receptionist at the desk will help you.</footer>
-
-  <!-- 3. Walking directions, one step at a time (like a navigation app) -->
+  <!-- 4. Walking directions, one step at a time, over the map (like a navigation app) -->
   <section id="nav" class="nav" hidden aria-label="Walking directions">
+    <div class="nav-canvas">
+      <div class="nav-map map" id="nav-map" role="img" aria-label="Map of the route"></div>
+      <div class="nav-map3d" id="nav-map3d" hidden aria-label="3D view of the route"></div>
+    </div>
     <header class="nav-banner">
       <div class="nav-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path id="nav-arrow-path" d=""/></svg></div>
       <div class="nav-text">
@@ -186,21 +183,26 @@
         <div class="nav-instr" id="nav-instr" aria-live="polite"></div>
         <div class="nav-then" id="nav-then"></div>
       </div>
-      <button id="nav-close" class="nav-exit" type="button">Exit</button>
     </header>
+    <button id="nav-close" class="nav-exit" type="button">
+      <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>Exit
+    </button>
     <div class="nav-body" id="nav-body">
       <figure class="nav-photo" id="nav-photo-box">
         <img id="nav-photo" alt="">
         <figcaption id="nav-photo-cap"></figcaption>
       </figure>
-      <div class="nav-map map" id="nav-map" role="img" aria-label="Map of the route"></div>
     </div>
     <footer class="nav-foot">
       <div class="nav-progress" id="nav-progress"></div>
       <div class="nav-controls">
-        <button id="nav-prev" class="btn btn-line" type="button">&#8249; Back</button>
-        <button id="nav-play" class="btn btn-gold" type="button">&#9654; Play</button>
-        <button id="nav-next" class="btn btn-navy" type="button">Next &#8250;</button>
+        <button id="nav-prev" class="btn btn-quiet" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg>Back
+        </button>
+        <button id="nav-play" class="btn btn-main" type="button">Play</button>
+        <button id="nav-next" class="btn btn-quiet" type="button">
+          Next<svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        </button>
       </div>
     </footer>
   </section>
@@ -210,7 +212,7 @@
       <img id="photo-img" alt="">
       <figcaption>
         <span id="photo-caption"></span>
-        <button id="photo-close" class="btn btn-navy" type="button">Close</button>
+        <button id="photo-close" class="btn btn-quiet" type="button">Close</button>
       </figcaption>
     </figure>
   </div>
@@ -220,10 +222,14 @@
       <div class="overlay-head">
         <strong id="pano-title">360° view</strong>
         <div>
-          <button id="pano-prev" class="ghost" type="button">◀</button>
+          <button id="pano-prev" class="icon-btn" type="button" aria-label="Previous photo">
+            <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg>
+          </button>
           <span id="pano-count"></span>
-          <button id="pano-next" class="ghost" type="button">▶</button>
-          <button id="pano-close" class="btn btn-navy" type="button">Close</button>
+          <button id="pano-next" class="icon-btn" type="button" aria-label="Next photo">
+            <svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+          </button>
+          <button id="pano-close" class="btn btn-quiet" type="button">Close</button>
         </div>
       </div>
       <div id="pano" class="pano"></div>
@@ -232,15 +238,17 @@
 
   <!-- A place: what it is, who sits there, the way there, and a QR code to take the way on a phone -->
   <div id="place-overlay" class="overlay" hidden>
-    <article class="place-card" aria-labelledby="place-name">
-      <header class="place-head">
+    <article class="place-card sheet" aria-labelledby="place-name">
+      <header class="sheet-head">
         <div>
-          <p class="kicker" id="place-kicker"></p>
+          <p class="sheet-kind" id="place-kicker"></p>
           <h2 id="place-name"></h2>
           <p id="place-where" class="place-where"></p>
           <p id="place-closed" class="place-closed" hidden></p>
         </div>
-        <button id="place-close" class="btn btn-navy" type="button">Close</button>
+        <button id="place-close" class="icon-btn" type="button" aria-label="Close">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+        </button>
       </header>
       <div class="place-body">
         <div class="place-text">
@@ -252,7 +260,9 @@
         <img id="place-photo" class="place-photo" alt="">
       </div>
       <footer class="place-actions">
-        <button id="place-go" class="btn btn-gold" type="button">&#9654; Show me the way</button>
+        <button id="place-go" class="btn btn-main" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-navigation"/></svg>Show me the way
+        </button>
         <div id="place-qr" class="place-qr" hidden>
           <div id="place-qr-code" class="qr-code"></div>
           <span>Scan to take the directions on your phone</span>
@@ -263,43 +273,50 @@
 
   <!-- The QR codes for every lift and staircase (the same as the printed stickers at /qr) -->
   <div id="codes-overlay" class="overlay" hidden>
-    <section class="explore" aria-labelledby="codes-title">
-      <header class="place-head">
+    <section class="sheet" aria-labelledby="codes-title">
+      <header class="sheet-head">
         <div>
-          <p class="kicker">Scan with your phone</p>
           <h2 id="codes-title">Directions from where you are</h2>
+          <p class="quiet codes-lede">Scan a code with your phone. Each one opens step-by-step 3D directions that start from that spot.</p>
         </div>
-        <button id="codes-close" class="btn btn-navy" type="button">Close</button>
+        <button id="codes-close" class="icon-btn" type="button" aria-label="Close">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+        </button>
       </header>
-      <p class="quiet codes-lede">Each code opens step-by-step 3D directions on your phone, starting from that spot.</p>
       <div id="codes-grid" class="codes-grid"></div>
     </section>
   </div>
 
   <!-- Explore the floor: every place, searchable -->
   <div id="explore-overlay" class="overlay" hidden>
-    <section class="explore" aria-labelledby="explore-title">
-      <header class="place-head">
+    <section class="sheet explore" aria-labelledby="explore-title">
+      <header class="sheet-head">
         <div>
-          <p class="kicker">Central Block, 8th floor</p>
           <h2 id="explore-title">Explore the floor</h2>
+          <p class="quiet">Central Block, eighth floor</p>
         </div>
-        <button id="explore-close" class="btn btn-navy" type="button">Close</button>
+        <button id="explore-close" class="icon-btn" type="button" aria-label="Close">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+        </button>
       </header>
+      <label class="explore-field">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="explore-search" class="explore-search" type="search" placeholder="Search a room, a person or a place"
+               aria-label="Search a room, a person or a place" autocomplete="off">
+      </label>
       <div class="explore-quick" id="explore-quick">
-        <button class="btn btn-line" type="button" data-nearest="ladies">Nearest ladies washroom</button>
-        <button class="btn btn-line" type="button" data-nearest="gents">Nearest gents washroom</button>
-        <button class="btn btn-line" type="button" data-nearest="lift">Nearest lift</button>
-        <button class="btn btn-line" type="button" data-nearest="water">Drinking water</button>
+        <button class="pill-btn" type="button" data-nearest="ladies">Nearest ladies washroom</button>
+        <button class="pill-btn" type="button" data-nearest="gents">Nearest gents washroom</button>
+        <button class="pill-btn" type="button" data-nearest="lift">Nearest lift</button>
+        <button class="pill-btn" type="button" data-nearest="water">Drinking water</button>
       </div>
-      <input id="explore-search" class="explore-search" type="search" placeholder="Search a room, a person or a place"
-             aria-label="Search a room, a person or a place" autocomplete="off">
       <div id="explore-list" class="explore-list"></div>
     </section>
   </div>
 
   <script src="/static/map.js"></script>
   <script src="/static/wake.js"></script>
+  <script src="/static/orb.js"></script>
   <script src="/static/kiosk.js"></script>
   <script src="/static/qr.js"></script>
   <script src="/static/explore.js"></script>

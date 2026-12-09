@@ -34,11 +34,21 @@ def test_greeting_endpoints(settings, voice_memory, monkeypatch):
         assert r.status_code == 200 and r.content == b"RIFF-wav" and r.headers["content-type"] == "audio/wav"
 
 
-def test_kiosk_page_opens_on_the_robot_welcome():
+def test_kiosk_page_opens_on_the_welcome_with_the_voice_orb():
     from kiosk_ui.server import STATIC
 
     html = (STATIC / "kiosk.html").read_text(encoding="utf-8")
-    for needed in ('id="intro"', 'id="intro-slot"', 'id="intro-line"', 'id="intro-ask"', 'id="intro-mic"',
-                   'id="chat" class="layout" hidden', 'id="stage-slot"', 'id="robot"', 'id="tap-start"',
-                   'class="r-mouth"', 'class="r-arm r-arm-r"'):
-        assert needed in html
+    # the welcome (greeting caption, "touch to hear me"), the conversation, and the one dock both share
+    for needed in ('id="intro"', 'id="intro-title"', 'id="intro-line"', 'id="tap-start"', 'id="orb"', 'id="orb-status"',
+                   'id="chat" class="chat" hidden', 'id="thread"', 'id="ask"', 'id="question"', 'id="mic"',
+                   'id="human"', 'id="newvisitor"', '/static/orb.js'):
+        assert needed in html, needed
+    # the map is not on screen until an answer (or the visitor) brings it in
+    assert 'id="wayfinder" class="wayfinder" aria-label="Floor map and directions" hidden' in html
+    assert "robot" not in html.lower()
+    # nothing the screen needs comes from the internet: fonts, icons and the 3D library are served by the kiosk
+    assert "https://" not in html and "//fonts." not in html
+    for vendored in ("vendor/three/three.module.min.js", "vendor/three/addons/controls/OrbitControls.js",
+                     "vendor/fonts/atkinson-hyperlegible-next-latin.woff2", "vendor/fonts/bricolage-grotesque-latin.woff2",
+                     "vendor/qrcode.js", "vendor/pannellum.js", "vendor/pannellum.css"):
+        assert (STATIC / vendored).is_file(), vendored

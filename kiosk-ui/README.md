@@ -2,8 +2,9 @@
 
 The face and the dashboard of the 8th-floor receptionist:
 
-- **Kiosk screen** (`/`): greeting, the visitor's question (typed, tapped or spoken), the answer, clarification
-  buttons, the "Talk to the receptionist" button, and a details panel with the floor map.
+- **Kiosk screen** (`/`): a voice orb that moves with whoever is speaking, the greeting, the visitor's question
+  (typed, tapped or spoken), the answer, clarification buttons and "Call the receptionist". The floor map is not on
+  screen until an answer has a route (or the visitor asks for it); then it comes in beside the answer.
 - **Floor map + navigation**: the 8th floor with a highlighted route from reception to the room in the answer,
   step-by-step directions and distance, and (when photos are added) a 360° view along the way.
 - **Analytics dashboard** (`/dashboard`): query counts, most-asked and unanswered questions, categories,
@@ -127,9 +128,7 @@ places:
 ```
 
 A route collects the photos along its path (start first, destination last) and the kiosk shows a "360° view"
-button with previous/next. The viewer is [Pannellum](https://pannellum.org/) (MIT), loaded from jsDelivr; for an
-offline kiosk download `pannellum.js` and `pannellum.css` (2.5.6) into `src/kiosk_ui/static/vendor/` and it is used
-first. Large photos: keep each under ~4 MB (e.g. 6000×3000 at JPEG quality 80) so they open quickly.
+button with previous/next. The viewer is [Pannellum](https://pannellum.org/) (MIT, 2.5.6), served from `src/kiosk_ui/static/vendor/`. Large photos: keep each under ~4 MB (e.g. 6000×3000 at JPEG quality 80) so they open quickly.
 
 ## Logs and the dashboard
 
@@ -175,17 +174,36 @@ From rag-core's `data/processed/faculty.json` (read-only, `kb.faculty_json` in s
   free, so "is there wifi?" or "when does the lift close?" still go to the receptionist.
 - **Voice**: the answer audio from voice-memory when it sends some (Piper, `tts: backend: piper`, voice file in
   `voice-memory/models/piper/`), otherwise the browser's own speech (silent where the browser has no voices).
-- **Two screens**: the page opens on a welcome screen with the robot large in the middle; it greets the visitor
-  and, when the greeting ends, the chat screen slides in with the robot small in the corner. "Ask me a question"
-  and "Speak to me" skip ahead. "Start over" and the idle reset go back to the welcome screen for the next visitor
-  (after an idle reset the greeting waits for a touch, so the kiosk doesn't talk to an empty corridor).
-- **The robot**: greets each visitor (slides in, waves, speaks `kiosk.greeting` from the settings with a caption
-  that follows the voice), then listens, thinks, talks with lip-sync from the voice's loudness, hops for an answer
-  and tilts its head when it hands over to the receptionist. Its eyes follow the visitor's finger or cursor; tapping
-  it repeats the greeting; with nobody around it waves every 25 s. The greeting WAV is made once with voice-memory's
-  Piper voice (`kiosk_ui/greeting.py`, `GET /api/greeting`), otherwise the browser speaks it.
-- **Sound on page load**: browsers block sound until the screen is touched, so the robot greets silently and shows
-  "Touch here to start talking to me"; the first touch plays the spoken greeting. On the real kiosk start Chrome with
+- **One stage, two views**: the page opens on the welcome (the orb large, the greeting captioned as it is spoken,
+  four questions to tap). The first question, typed, tapped or spoken, brings in the conversation: the question just
+  asked and its answer fill the stage, earlier ones scroll away above. The dock at the bottom (type, microphone,
+  Floor map, Call the receptionist, Start over) is the same in both. "Start over" and the idle reset go back to the
+  welcome for the next visitor (after an idle reset the greeting waits for a touch, so the kiosk doesn't talk to an
+  empty corridor).
+- **The orb** (`static/orb.js`, a WebGL shader, no library): a ball of clear glass with a current of coloured light
+  in it. It is driven by the sound itself: loudness, and how much of the voice is low, middle and high, read every
+  frame from the kiosk's voice (an analyser on the answer audio) and from the visitor's (an analyser on the
+  microphone). Warm colours and rings going out mean the kiosk is speaking; cool colours and rings falling in mean
+  it is listening; a slow spiral means it is looking something up; grey means it has handed over to the receptionist.
+  The browser's own voice can't be measured, so then it keeps time from the voice's word marks. Tapping it on the
+  welcome repeats the greeting. Without WebGL it draws rings on a 2D canvas; with "reduce motion" it stands still.
+  It is as big as the screen allows, and no bigger than what is left once the whole answer, its buttons included, is
+  on screen (`fitStage` in `kiosk.js` measures this and sets `--orb-room`): a visitor never has to scroll to see a
+  "Did you mean …?" button. An answer that still would not fit is set smaller first. The welcome's type and the
+  answer's follow the screen's height too, so a short screen (a laptop's browser window) shows all of it.
+- **The map comes to the answer**: an answer with a route (or "Where am I?") opens the map panel beside it: the
+  floor in 3D, the route flown once and then shown whole, the steps with their photos, "Show me the way" and the QR
+  code. The next answer without a route closes it again. "Floor map" in the dock opens it by hand, and then it
+  stays until closed.
+- **Look**: a light screen with frosted-glass panels. Text is one dark ink; orange is the kiosk (voice, route, the
+  current step) and teal is the visitor ("you are here", listening). The palette and type are named at the top of
+  `static/kiosk.css`, which is this page's own stylesheet. The analytics and admin dashboards, the phone page and the
+  QR sheet share `common.css`, which carries the same palette, glass and fonts (plus `dashboard.css`, `admin.css`,
+  `go.css` for each page's own parts), so every page of the kiosk looks like one thing.
+- **Nothing from the internet**: fonts, icons, Three.js, the QR and 360° libraries are in `static/vendor/`
+  (licences in `static/vendor/NOTICE.md`).
+- **Sound on page load**: browsers block sound until the screen is touched, so the greeting is shown silently with
+  "Touch the screen to hear me"; the first touch plays the spoken greeting. On the real kiosk start Chrome with
   `--kiosk --autoplay-policy=no-user-gesture-required http://127.0.0.1:8002/` and it speaks straight away.
 - **Hands-free microphone**: one tap, then the kiosk sends by itself after 0.8 s of silence (the same numbers as
   voice-memory's `audio:` settings); nothing heard for 8 s cancels, 12 s is the maximum.
@@ -207,12 +225,15 @@ From rag-core's `data/processed/faculty.json` (read-only, `kb.faculty_json` in s
 - **Phone walkthrough** `/go?from=lift-north&to=room:874`: the same directions on a phone, one step at a time.
   **`/qr`** prints a QR sticker for each lift and staircase. For phones to reach the kiosk, set `kiosk.public_url`
   (the kiosk's address on the campus Wi-Fi) and `api.host: 0.0.0.0` in `config/settings.yaml`; then place cards
-  also show a "scan to take the directions on your phone" QR. QR codes are drawn with qrcode-generator (MIT, from
-  jsDelivr, or `static/vendor/qrcode.js` for an offline kiosk).
+  also show a "scan to take the directions on your phone" QR. QR codes are drawn with qrcode-generator (MIT,
+  served from `static/vendor/qrcode.js`; jsDelivr only if that copy is missing).
 - **3D view** (on by default, "2D map" switches back, remembered per kiosk): the floor raised into 3D with Three.js
-  0.160 (MIT, from jsDelivr via the import map in `kiosk.html`), the route as a glowing tube, and a camera that flies
-  along it to the highlighted room. Drag to turn, pinch to zoom, tap a room for its card. Without WebGL or without
-  network for Three.js the button says "3D unavailable" and the 2D map stays.
+  0.160 (MIT, served from `static/vendor/three/`, on the phone page too), as a white model in daylight (`theme: "day"`
+  in `floor3d.js`; the navy `classic` look is still there, unused), the route in orange with a beam on the destination, and a camera that
+  flies along it and then pulls back to show the whole way. Drag to turn, pinch to zoom, tap a room for its card.
+  Nothing 3D loads until the map is first shown, and a hidden view stops drawing. Without WebGL the button says
+  "3D unavailable" and the 2D map is used. The full-screen walkthrough uses the same 3D view, with the instruction,
+  the photo and the controls floating over it.
 - **Easy view** (masthead): larger text, darker colours, bigger buttons, slower speech and walkthrough. It resets
   for the next visitor. All routes on this floor are step-free; "Nearest lift" avoids stairs between floors.
 - **Was this helpful?** Thumbs up / down under an answer: a `feedback` event in `logs/ui_events.jsonl`
@@ -273,7 +294,7 @@ wake like a kiosk. `GET /api/position?at=<place id>` returns the same descriptio
 network address; the microphone and camera only work over HTTPS or on the kiosk itself.)
 
 **Wake on approach** (`kiosk.wake` in `config/settings.yaml`, `static/wake.js`). While nobody is at the kiosk the
-welcome screen dims; when someone walks up it brightens, the robot waves and greets (spoken if the browser allows
+welcome screen dims; when someone walks up it brightens and greets them (spoken if the browser allows
 sound, otherwise "Touch the screen to hear me"). Someone is "there" when, best signal first:
 
 1. the browser's `FaceDetector` API sees a face at least `min_face_ratio` of the picture wide (the bigger, the

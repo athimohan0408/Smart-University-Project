@@ -11,7 +11,11 @@ const INTENT_LABELS = {
 
 const state = { config: null, map: null, mapView: null, session: null, busy: false, idleTimer: null,
   audio: null, panoramas: [], panoIndex: 0, viewer: null, recorder: null, talked: false, voiceInput: null,
-  greeting: null, speaking: null, at: null, atName: null, lastWake: 0 };
+  greeting: null, speaking: null, at: null, atName: null, lastWake: 0, introToken: 0,
+  route: null, position: null, exchange: null, panelBy: null };
+// The 3D floor's controls once it has been built (view3d.js). Named here because, left unset, `window.map3d`
+// would mean the <div id="map3d"> itself.
+window.map3d = null;
 // A sign's QR code opens this page with ?at=<map place id>: this visitor is standing there, not at the kiosk.
 try { state.at = new URLSearchParams(location.search).get("at") || null; } catch { /* old browser: no start point */ }
 
@@ -20,6 +24,7 @@ const VAD = { silence_rms: 0.012, end_silence_s: 0.8, start_timeout_s: 8, max_ut
 const NO_VOICE = "Voice input isn't switched on at this kiosk yet. Please type your question.";
 const MIC_BLOCKED = "I can't use the microphone: the browser has blocked it. Allow the microphone for this page "
   + "(the icon in the address bar), or type your question.";
+const TYPE_OR_SPEAK = "Type your question, or tap the microphone";
 
 function newSessionId() {
   const rand = Math.random().toString(36).slice(2, 8);
@@ -34,127 +39,178 @@ async function api(path, body) {
   return res.json();
 }
 
-// ---------- the robot: moods, captions, waving, eyes that follow the visitor ----------
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const Robot = {
-  el: () => $("robot"),
-  mood(mode) { this.el().dataset.mode = mode; },
-  wave() {
-    const el = this.el();
-    el.classList.remove("waving");
-    void el.offsetWidth; // restart the animation
-    el.classList.add("waving");
-    clearTimeout(this._wave);
-    this._wave = setTimeout(() => el.classList.remove("waving"), 2300);
+const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
+
+// An icon from the sprite at the top of kiosk.html.
+function icon(name) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(NS, "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
+function labelled(button, name, text, { after = false } = {}) {
+  button.replaceChildren(...(after ? [text, icon(name)] : [icon(name), text]));
+}
+
+// ---------- the stage: the orb's mood, and one short line under it for what is happening right now ----------
+const Stage = {
+  get mode() { return document.body.dataset.mode; },
+  mood(mode) { document.body.dataset.mode = mode; Orb.mode(mode); },
+  status(text = "", kind = "") {
+    const el = $("orb-status");
+    el.textContent = text;
+    el.className = `orb-status${kind ? ` ${kind}` : ""}`;
   },
-  hop() {
-    const el = this.el();
-    el.classList.remove("happy");
-    void el.offsetWidth;
-    el.classList.add("happy");
-    setTimeout(() => el.classList.remove("happy"), 600);
-  },
-  caption(title, line) {
-    if (title !== undefined) $("robot-title").textContent = title;
-    if (line !== undefined) $("robot-line").textContent = line;
-  },
-  mouth(level) { this.el().style.setProperty("--mouth", level.toFixed(2)); },
-  look(x, y) { // -1..1 each way
-    if (this.el().dataset.mode === "thinking") return;
-    this.el().querySelector(".r-gaze").style.transform = `translate(${(x * 7).toFixed(1)}px, ${(y * 5).toFixed(1)}px)`;
-  },
+  flare() { Orb.pulse(); },
 };
 
-function followPointer(e) {
-  const r = Robot.el().getBoundingClientRect();
-  const cx = r.left + r.width / 2, cy = r.top + r.height * 0.35;
-  const dx = (e.clientX - cx) / Math.max(innerWidth / 2, 1), dy = (e.clientY - cy) / Math.max(innerHeight / 2, 1);
-  Robot.look(Math.max(-1, Math.min(1, dx)), Math.max(-1, Math.min(1, dy)));
+// Text that follows the voice: every word is on screen from the start (nothing jumps about), the ones already
+// spoken are bright. Returns show(fraction 0..1).
+function captionInto(el, text) {
+  const words = String(text || "").split(/\s+/).filter(Boolean).map((word, i, all) => {
+    const span = document.createElement("span");
+    span.className = "w";
+    span.textContent = i < all.length - 1 ? `${word} ` : word;
+    return span;
+  });
+  el.replaceChildren(...words);
+  let shown = 0;
+  return (fraction) => {
+    const n = fraction >= 1 ? words.length : Math.round(words.length * Math.max(0, fraction));
+    for (; shown < n; shown++) words[shown].classList.add("said");
+  };
 }
 
-function startConversation() {
-  $("welcome").hidden = true;
-}
-
-// ---------- two screens: the welcome (big robot + spoken greeting), then the chat ----------
+// ---------- two views on one stage: the welcome, then the conversation ----------
 const onIntro = () => !$("intro").hidden;
 
-function moveRobot(slot) {
-  const robot = Robot.el();
-  if (robot.parentElement !== $(slot)) $(slot).append(robot);
+function setView(view) {
+  document.body.dataset.view = view;
+  $("intro").hidden = view !== "intro";
+  $("chat").hidden = view !== "chat";
+  fitStage();
 }
 
-// The welcome screen. withVoice: speak the greeting now (otherwise it waits for a touch: an attract screen).
+// The welcome. withVoice: speak the greeting now (otherwise it waits for a touch: an attract screen).
 function showIntro({ withVoice = true } = {}) {
-  state.introToken = (state.introToken || 0) + 1;
-  $("chat").hidden = true;
-  $("chat").classList.remove("arriving");
-  const intro = $("intro");
-  intro.hidden = false;
-  intro.classList.remove("leaving");
-  intro.classList.add("arriving");
-  moveRobot("intro-slot");
-  const robot = Robot.el();
-  robot.classList.remove("entering");
-  void robot.offsetWidth;
-  robot.classList.add("entering");
-  setTimeout(() => robot.classList.remove("entering"), 1000);
-  Robot.mood("idle");
-  greetThenChat(withVoice);
+  state.introToken++;
+  setView("intro");
+  Stage.mood("idle");
+  Stage.status("");
+  $("intro-at").hidden = !state.atName;
+  if (state.atName) $("intro-at").textContent = `You are at ${state.atName}. Tell me where you want to go and I'll start from here.`;
+  greetVisitor(withVoice);
 }
 
-async function greetThenChat(withVoice) {
-  const token = state.introToken;
-  const later = (ms) => setTimeout(() => { if (token === state.introToken && onIntro()) enterChat(); }, ms);
-  if (!state.config?.speak) { greet({ withVoice: false }); return; } // no voice at this kiosk: the buttons lead on
+async function greetVisitor(withVoice) {
+  if (!state.config?.speak) { greet({ withVoice: false }); return; } // no voice at this kiosk: the screen leads on
   if (!withVoice) { greet({ withVoice: false }); showTapToStart(); return; }
   $("tap-start").hidden = true;
-  const spoken = await greet();
-  // after the greeting, on to the chat (unless the visitor already moved on); if nothing could be spoken, the
-  // greeting is on screen as text: give them time to read it
-  if (token !== state.introToken || !onIntro()) return;
-  later(spoken ? 900 : 6000);
+  await greet();
 }
 
-// From the welcome screen to the chat. mic: start listening straight away ("Speak to me").
-function enterChat({ mic = false, focus = false } = {}) {
+// From the welcome to the conversation: the first question, spoken or typed, brings it in.
+function enterChat() {
   if (!onIntro()) return;
-  state.introToken = (state.introToken || 0) + 1;
+  state.introToken++;
   stopSpeaking();
   $("tap-start").hidden = true;
-  const intro = $("intro");
-  intro.classList.remove("arriving");
-  intro.classList.add("leaving");
-  setTimeout(() => {
-    intro.hidden = true;
-    intro.classList.remove("leaving");
-    moveRobot("stage-slot");
-    Robot.mood("idle");
-    Robot.caption("How can I help you?", state.atName
-      ? `You are at ${state.atName}. Tell me where you want to go and I'll start from here.`
-      : "Ask me where a faculty member sits, when you can meet them, who teaches a subject, or how to reach a room.");
-    const chat = $("chat");
-    chat.hidden = false;
-    chat.classList.add("arriving");
-    touch();
-    if (mic) toggleMic();
-    else if (focus) $("question").focus();
-  }, REDUCED_MOTION ? 0 : 520);
+  setView("chat");
+  touch();
 }
 
 // ---------- conversation ----------
-function bubble(cls, text) {
-  const div = document.createElement("div");
-  div.className = `bubble ${cls}`;
-  if (text) div.textContent = text;
-  $("thread").append(div);
-  div.scrollIntoView({ behavior: "smooth", block: "end" });
-  return div;
+// One exchange is a question and what came back. The newest fills the stage; earlier ones stay above it and can
+// be scrolled back to.
+function beginExchange() {
+  if (onIntro()) enterChat();
+  for (const old of document.querySelectorAll(".exchange.current")) old.classList.remove("current");
+  document.body.dataset.fit = "short";
+  const box = document.createElement("article");
+  box.className = "exchange current";
+  $("thread").append(box);
+  state.exchange = box;
+  Stage.status("");
+  state.browsing = false;
+  requestAnimationFrame(() => $("thread").scrollTo({ top: box.offsetTop, behavior: REDUCED_MOTION ? "auto" : "smooth" }));
+  return box;
+}
+
+// The newest exchange stays at the top of the thread while the stage re-arranges round it (the orb making room,
+// the map opening beside it), until the visitor scrolls back through the conversation themselves.
+function pinExchange() {
+  if (state.exchange && !state.browsing) $("thread").scrollTop = state.exchange.offsetTop;
+}
+
+// The orb is as big as the screen allows, but the words come first. Once the stage's fixed parts (the status line,
+// the facts, the dock, the footnote) and the welcome or the current exchange have their height, the orb gets what is
+// left (--orb-room, kiosk.css), down to its minimum. An exchange that still would not fit is set smaller first
+// (fit: short, long, xlong), so a visitor never has to scroll to see the rest of an answer or its buttons.
+// Runs again whenever any of those change size: the map opening beside the stage, Easy view, a window resized.
+const FITS = ["short", "long", "xlong"];
+const outerHeight = (el) => {
+  if (!el || el.hidden) return 0;
+  const cs = getComputedStyle(el);
+  return el.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom);
+};
+
+function setFit(fit, reply) {
+  document.body.dataset.fit = fit;
+  if (!reply) return;
+  reply.classList.remove("long", "xlong");
+  if (fit !== "short") reply.classList.add(fit);
+}
+
+function fitStage() {
+  const stage = document.querySelector(".stage"), orb = $("orb");
+  const fixed = outerHeight($("orb-status")) + outerHeight($("facts-panel")) + outerHeight(document.querySelector(".dock"))
+    + outerHeight(document.querySelector(".footnote"));
+  const orbMin = parseFloat(getComputedStyle(orb).minHeight) || 0;
+  const spare = stage.clientHeight - fixed;
+  let need = 0;
+  const ex = state.exchange;
+  if (onIntro()) {
+    need = outerHeight($("intro"));
+  } else if (ex) {
+    // the exchange's own height (offsetTop: transforms, the `rise` animation, don't count), not the thread's it fills
+    const content = () => {
+      const first = ex.firstElementChild, last = ex.lastElementChild;
+      if (!first) return 0;
+      const cs = getComputedStyle(ex);
+      return last.offsetTop + last.offsetHeight - first.offsetTop + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    };
+    const reply = ex.querySelector(".line.reply");
+    let i = Math.max(0, FITS.indexOf(ex.dataset.fit || "short"));  // the size its length asks for, then smaller if it must
+    setFit(FITS[i], reply);
+    need = content();
+    while (need > spare - orbMin && i < FITS.length - 1) {
+      setFit(FITS[++i], reply);
+      need = content();
+    }
+  }
+  const room = Math.max(orbMin, spare - need);
+  document.body.style.setProperty("--orb-room", `${Math.floor(room)}px`);
+}
+const fitWatch = new ResizeObserver(() => fitStage());
+
+function line(cls, text) {
+  const el = document.createElement("div");
+  el.className = `line ${cls}`;
+  if (text) el.textContent = text;
+  (state.exchange || beginExchange()).append(el);
+  if (cls.includes("reply")) fitWatch.observe(el);  // an answer, its buttons, a notice: the orb makes room as they come
+  return el;
 }
 
 // Buttons under an earlier answer belong to that question: once the visitor moves on they stop working.
 function spendOptions() {
-  for (const box of document.querySelectorAll(".bubble .options:not(.spent)")) {
+  for (const box of document.querySelectorAll(".line .options:not(.spent)")) {
     box.classList.add("spent");
     for (const b of box.querySelectorAll("button")) b.disabled = true;
   }
@@ -162,39 +218,50 @@ function spendOptions() {
 
 function setBusy(busy) {
   state.busy = busy;
-  for (const b of document.querySelectorAll("#ask button, .bubble .options:not(.spent) button, .chip")) b.disabled = busy;
+  for (const b of document.querySelectorAll("#ask button, #mic, .line .options:not(.spent) button, .chip")) b.disabled = busy;
 }
 
 async function ask(text, { chosen = false } = {}) {
   text = text.trim();
   if (!text || state.busy) return;
   touch();
-  startConversation();
   spendOptions();
-  bubble("visitor", text);
-  const thinking = bubble("bot thinking", "Let me check…");
+  beginExchange();
+  line("visitor", text);
+  const thinking = line("reply thinking", "Let me check");
   stopSpeaking();
-  Robot.mood("thinking");
-  Robot.caption("Let me check that for you…", "");
+  Stage.mood("thinking");
   setBusy(true);
   try {
     showResult(await api("/api/turn", { session_id: state.session, text, chosen_option: chosen, at: state.at }), thinking);
   } catch (err) {
-    thinking.className = "bubble bot escalate";
+    console.error("turn failed", err);
+    thinking.className = "line reply escalate";
     thinking.textContent = "Sorry, I couldn't reach the help desk service. Please speak to the receptionist at the desk.";
-    Robot.mood("sorry");
-    Robot.caption("Sorry, I'm having trouble right now.", "Please speak to the receptionist at the desk.");
+    Stage.mood("sorry");
     setStatus(false);
   } finally {
     setBusy(false);
   }
 }
 
+// A long answer is set smaller, so it still fits under the orb.
+function lengthClass(text) {
+  const n = (text || "").length;
+  return n > 380 ? " xlong" : n > 170 ? " long" : "";
+}
+
 function showResult(result, node) {
   const t = result.turn;
+  const routes = result.routes || [], offMap = result.off_map_rooms || [];
   state.talked = true;
-  node.className = `bubble bot${t.escalate ? " escalate" : ""}`;
-  node.textContent = t.answer;
+  node.className = `line reply${t.escalate ? " escalate" : ""}`;
+  node.parentElement.dataset.fit = lengthClass(t.answer).trim() || "short";  // the size its length asks for (fitStage)
+  node.replaceChildren();
+  const body = document.createElement("p");
+  body.className = "reply-text";
+  const follow = captionInto(body, t.answer);
+  node.append(body);
   if (t.transcript && t.question && t.question.toLowerCase() !== t.transcript.toLowerCase()) {
     const u = document.createElement("span");
     u.className = "understood";
@@ -207,7 +274,7 @@ function showResult(result, node) {
     for (const opt of t.options) {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "secondary";
+      b.className = "option";
       b.textContent = opt;
       b.addEventListener("click", () => ask(opt, { chosen: true }));
       box.append(b);
@@ -220,31 +287,38 @@ function showResult(result, node) {
     n.textContent = text;
     node.append(n);
   }
+  if (!routes.length && offMap.length) {
+    const n = document.createElement("div");
+    n.className = "quiet-note";
+    n.textContent = "That room is not on this floor, so there is no route to show. The receptionist can help.";
+    node.append(n);
+  }
   if (t.ticket) {
     const h = document.createElement("div");
     h.className = "handoff";
-    h.textContent = "The receptionist has been told and will help you shortly.";
+    h.append(icon("circle-check"), "The receptionist has been told and will help you shortly.");
     node.append(h);
   }
-  const route = (result.routes || [])[0];
+  const route = routes[0];
   if (route && (route.step_spans || []).length) {
     const go = document.createElement("button");
     go.type = "button";
-    go.className = "btn btn-gold show-way";
-    go.innerHTML = "&#9654; Show me the way";
-    go.addEventListener("click", () => openNav(route));
+    go.className = "btn btn-main show-way";
+    labelled(go, "navigation", "Show me the way");
+    go.addEventListener("click", () => {  // an earlier answer's button puts its own route back on the map first
+      if (state.route !== route) showDetails({}, [route], []);
+      openNav(route);
+    });
     node.append(go);
   }
   if (t.outcome === "answered" || (t.escalate && t.outcome !== "error")) node.append(rateBar(t.turn_id));
-  node.scrollIntoView({ behavior: "smooth", block: "end" });
   setStatus(t.outcome !== "error");
   const after = t.escalate ? "sorry" : "idle";
-  if (t.escalate) Robot.caption("Let me get you some help.", "The receptionist at the desk can help with this.");
-  else if (t.outcome === "clarification") Robot.caption("Which one did you mean?", "Tap a name below, or say it.");
-  else if (t.outcome === "answered") { Robot.caption("Here's what I found.", ""); Robot.hop(); }
-  else Robot.caption("Happy to help!", "");
-  playAudio(t.audio_wav_base64, t.speech || t.answer, after);
-  showDetails(t, result.routes || [], result.off_map_rooms || [], result.position);
+  if (t.escalate) Stage.status("The receptionist at the desk can help with this.");
+  else if (t.outcome === "clarification") Stage.status("Tap a name, or say it.");
+  else { Stage.status(""); if (t.outcome === "answered") Stage.flare(); }
+  playAudio(t.audio_wav_base64, t.speech || t.answer, after, follow);
+  showDetails(t, routes, offMap, result.position);
 }
 
 // "Was this helpful?" under an answer: one tap, logged for the dashboard (no free text, nothing personal).
@@ -254,12 +328,12 @@ function rateBar(turnId) {
   const q = document.createElement("span");
   q.textContent = "Was this helpful?";
   box.append(q);
-  for (const [helpful, label, sign] of [[true, "Yes, it helped", "👍"], [false, "No, it didn't help", "👎"]]) {
+  for (const [helpful, label, sign] of [[true, "Yes, it helped", "thumbs-up"], [false, "No, it didn't help", "thumbs-down"]]) {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "ghost";
+    b.className = "icon-btn";
     b.setAttribute("aria-label", label);
-    b.textContent = sign;
+    b.append(icon(sign));
     b.addEventListener("click", () => {
       touch();
       api("/api/feedback", { session_id: state.session, turn_id: turnId || null, helpful }).catch(() => {});
@@ -271,24 +345,44 @@ function rateBar(turnId) {
   return box;
 }
 
-// "Easy view": larger text, stronger colours, slower speech and walkthrough. One visitor's choice: a new
+// "Easy view": larger text, stronger contrast, slower speech and walkthrough. One visitor's choice: a new
 // visitor starts without it.
 function setEasy(on) {
   state.easy = on;
   document.body.classList.toggle("easy", on);
   $("a11y").setAttribute("aria-pressed", String(on));
+  fitStage();
 }
 
-// ---------- details panel: map, directions, facts ----------
+// ---------- the floor: shown when an answer has somewhere to go, or when the visitor asks for the map ----------
+// by: "route" (an answer brought it in: the next answer without one takes it away again) or "hand" (the visitor
+// opened it: it stays until they close it).
+function openWayfinder(by = "route") {
+  state.panelBy = by;
+  $("wayfinder").hidden = false;
+  document.body.dataset.panel = "open";
+  $("map-toggle").setAttribute("aria-pressed", "true");
+  window.wayfinderShown?.();
+}
+
+function closeWayfinder() {
+  state.panelBy = null;
+  $("wayfinder").hidden = true;
+  delete document.body.dataset.panel;
+  $("map-toggle").setAttribute("aria-pressed", "false");
+  window.wayfinderHidden?.();
+}
+
 function showDetails(turn, routes, offMap, position) {
   const steps = $("steps");
   steps.replaceChildren();
-  const route = routes[0];
+  const route = routes[0] || null;
+  state.route = route;
+  state.position = route ? null : position || null;
   if (route) {
-    state.mapView.showRoute(route);
-    window.map3d?.showRoute(route);
-    const from = route.origin_name ? ` from ${route.origin_name}` : "";
-    $("details-title").textContent = `Route to ${destinationName(route)}${from} · about ${Math.round(route.length_m)} m`;
+    const metres = Math.max(1, Math.round(route.length_m));
+    $("details-title").textContent = cap(destinationName(route));
+    $("wf-meta").textContent = `About ${metres} m from ${route.origin_name || route.start_name || "the kiosk"}`;
     route.steps.forEach((s, i) => {
       const li = document.createElement("li");
       const text = document.createElement("span");
@@ -299,41 +393,42 @@ function showDetails(turn, routes, offMap, position) {
       if (photo) li.append(photoThumb(photo, last ? lookFor(route) : s, last));
       steps.append(li);
     });
-    const where = destinationName(route);
-    setPanoramas(route.panoramas || [], where[0].toUpperCase() + where.slice(1));
-    state.route = route;
+    setPanoramas(route.panoramas || [], cap(destinationName(route)));
     $("nav-start").hidden = !(route.step_spans || []).length;
-    window.updatePhoneQr?.(route);
+    $("wf-route").hidden = false;
+    openWayfinder("route");
+    state.mapView.showRoute(route);
+    window.map3d?.showRoute(route);
   } else if (position) {
-    state.mapView.showPosition(position.point, position.name, !position.origin_id);
-    window.map3d?.clear();
     $("details-title").textContent = position.origin_id ? `You are at ${position.name}` : "You are here, at the kiosk";
+    $("wf-meta").textContent = "Central Block, eighth floor";
     setPanoramas([], "");
-    state.route = null;
     $("nav-start").hidden = true;
-    window.updatePhoneQr?.(null);
+    $("wf-route").hidden = true;
+    openWayfinder("route");
+    state.mapView.showPosition(position.point, position.name, !position.origin_id);
+    window.map3d?.setHere(position.point);
   } else {
-    state.mapView.clear();
-    window.map3d?.clear();
     $("details-title").textContent = "Floor map";
-    if (offMap.length) {
-      const li = document.createElement("li");
-      li.textContent = "That room is not on this floor. Please see the answer for where it is, or ask the receptionist.";
-      steps.append(li);
-    }
+    $("wf-meta").textContent = "Tap a room to see what it is and who sits there.";
     setPanoramas([], "");
-    state.route = null;
     $("nav-start").hidden = true;
-    window.updatePhoneQr?.(null);
+    $("wf-route").hidden = true;
+    state.mapView.clear();
+    window.map3d?.resetView();  // the whole floor again, not the last route's close-up
+    if (state.panelBy === "route") closeWayfinder();
   }
+  window.updatePhoneQr?.(route);
 
   const facts = $("facts");
   facts.replaceChildren();
   const add = (k, v) => {
     if (!v) return;
+    const pair = document.createElement("div");
     const dt = document.createElement("dt"); dt.textContent = k;
     const dd = document.createElement("dd"); dd.textContent = v;
-    facts.append(dt, dd);
+    pair.append(dt, dd);
+    facts.append(pair);
   };
   add("Topic", INTENT_LABELS[turn.intent]);
   const named = (type) => (turn.entities || []).filter((e) => e.type === type && e.canonical_id).map((e) => e.text);
@@ -344,6 +439,14 @@ function showDetails(turn, routes, offMap, position) {
   if (turn.outcome === "answered") add("Source", "Verified department data");
   else if (turn.escalate) add("Status", "Please check with the receptionist");
   $("facts-panel").hidden = !facts.children.length;
+  fitStage();
+}
+
+// The "Floor map" button: the whole floor to look round, or back to the route already found.
+function toggleMap() {
+  touch();
+  if (!$("wayfinder").hidden) { closeWayfinder(); return; }
+  openWayfinder("hand");
 }
 
 // "room 874", "the gents washroom": how a route's destination reads mid-sentence.
@@ -367,24 +470,42 @@ const ARROWS = {  // 24x24 icons
   enter: "M4 3h10v4h-2V5H6v14h6v-2h2v4H4zM15 8l5 4-5 4v-3H9v-2h6z",
   arrive: "M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z",
 };
-const nav = { route: null, i: 0, playing: false, token: 0, view: null };
+// view: the flat map (always there as the fallback); ctl: the 3D view, when this screen can show it.
+const nav = { route: null, i: 0, playing: false, token: 0, view: null, ctl: null };
+const PLAY_LABELS = { play: ["play", "Play"], pause: ["pause", "Pause"], replay: ["rotate-ccw", "Replay"] };
+const setPlay = (kind) => labelled($("nav-play"), ...PLAY_LABELS[kind]);
 
-function openNav(route, { play = true } = {}) {
+async function openNav(route, { play = true } = {}) {
   touch();
   stopSpeaking();
+  const token = ++nav.token;
   nav.route = route;
   $("nav").hidden = false;
-  if (!nav.view) nav.view = FloorMapView.render($("nav-map"), state.map);
-  nav.view.navReset();
+  window.wayfinderHidden?.();  // one 3D view drawing at a time
+  $("nav-map3d").hidden = false;
+  nav.ctl = (await window.navView3d?.()) || null;
+  if (token !== nav.token) return;  // closed while the 3D view was loading
+  $("nav-map3d").hidden = !nav.ctl;
+  $("nav-map").hidden = !!nav.ctl;
+  if (nav.ctl) {
+    nav.ctl.setRunning(true);
+  } else {
+    nav.view ||= FloorMapView.render($("nav-map"), state.map);
+    nav.view.navReset();
+  }
   showNavStep(0, { play });
 }
 
 function closeNav() {
   nav.token++;
   nav.playing = false;
+  if ($("nav").hidden) return;
   stopSpeaking();
   nav.view?.navReset();
+  nav.ctl?.clear();
+  nav.ctl?.setRunning(false);
   $("nav").hidden = true;
+  if (!$("wayfinder").hidden) window.wayfinderShown?.();
 }
 
 function navLabel(i) {
@@ -392,7 +513,7 @@ function navLabel(i) {
   return kind.startsWith("arrive") ? "arrive" : kind;
 }
 
-// Show step i: banner, photo, the map zoomed to this stretch. play: speak it, walk it, then go on by itself.
+// Show step i: banner, photo, the map following this stretch. play: speak it, walk it, then go on by itself.
 async function showNavStep(i, { play = false } = {}) {
   const r = nav.route, last = r.steps.length - 1, token = ++nav.token;
   nav.i = i;
@@ -423,16 +544,23 @@ async function showNavStep(i, { play = false } = {}) {
   $("nav-progress").append(label);
   $("nav-prev").disabled = i === 0;
   $("nav-next").disabled = arrived;
-  $("nav-play").innerHTML = play ? "&#10074;&#10074; Pause" : arrived ? "&#8635; Replay" : "&#9654; Play";
+  setPlay(play ? "pause" : arrived ? "replay" : "play");
 
-  const pts = nav.view.navStep(r, i);
-  nav.view.focus(arrived ? r.points.slice(-3) : pts);
   const slow = state.easy ? 1.4 : 1;
-  const walking = nav.view.walk(pts, Math.min(6000, Math.max(1600, r.step_metres[i] * 320)) * slow);
+  const ms = Math.min(6000, Math.max(1600, r.step_metres[i] * 320)) * slow;
+  let walking;
+  if (nav.ctl) {
+    nav.ctl.step(r, i, ms);
+    walking = new Promise((res) => setTimeout(res, ms));
+  } else {
+    const pts = nav.view.navStep(r, i);
+    nav.view.focus(arrived ? r.points.slice(-3) : pts);
+    walking = nav.view.walk(pts, ms);
+  }
   const speaking = speakStep(r.steps[i]);
   await Promise.all([walking, speaking]);
   if (token !== nav.token || !nav.playing) return;
-  if (arrived) { nav.playing = false; $("nav-play").innerHTML = "&#8635; Replay"; return; }
+  if (arrived) { nav.playing = false; setPlay("replay"); return; }
   await new Promise((res) => setTimeout(res, 700));
   if (token === nav.token && nav.playing) showNavStep(i + 1, { play: true });
 }
@@ -489,7 +617,7 @@ function setPanoramas(list, title) {
   state.panoramas = list;
   state.panoIndex = 0;
   $("pano-btn").hidden = !list.length;
-  $("pano-title").textContent = title ? `360° view · ${title}` : "360° view";
+  $("pano-title").textContent = title ? `360° view of ${title.charAt(0).toLowerCase()}${title.slice(1)}` : "360° view";
 }
 
 function loadScript(src) {
@@ -504,13 +632,16 @@ async function openPanorama() {
   touch();
   $("pano-overlay").hidden = false;
   if (!window.pannellum) {
-    // Pannellum: a small open-source 360 viewer. Use the vendored copy when present (offline kiosk).
+    // Pannellum: a small open-source 360 viewer, kept on the kiosk (static/vendor/); jsDelivr only if that copy is gone.
     const css = document.createElement("link");
     css.rel = "stylesheet";
-    css.href = "https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css";
+    css.href = "/static/vendor/pannellum.css";
     document.head.append(css);
     try { await loadScript("/static/vendor/pannellum.js"); }
-    catch { await loadScript("https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"); }
+    catch {
+      css.href = "https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css";
+      await loadScript("https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js");
+    }
   }
   showPanorama();
 }
@@ -537,15 +668,14 @@ function closePanorama() {
 }
 
 // ---------- audio out ----------
-// One AudioContext for everything the robot says; an analyser on it drives the mouth from the voice's loudness.
-const voiceOut = { ctx: null, analyser: null, buf: null, raf: 0 };
+// One AudioContext for everything the kiosk says; an analyser on it moves the orb with the voice's loudness.
+const voiceOut = { ctx: null, analyser: null, stop: null };
 
 function audioCtx() {
   if (!voiceOut.ctx) {
     voiceOut.ctx = new AudioContext();
     voiceOut.analyser = voiceOut.ctx.createAnalyser();
     voiceOut.analyser.fftSize = 1024;
-    voiceOut.buf = new Float32Array(voiceOut.analyser.fftSize);
     voiceOut.analyser.connect(voiceOut.ctx.destination);
   }
   return voiceOut.ctx;
@@ -559,17 +689,39 @@ async function soundAllowed() {
   return ctx.state === "running";
 }
 
-function lipSync(on) {
-  cancelAnimationFrame(voiceOut.raf);
-  if (!on) { Robot.mouth(1); return; }
-  const step = () => {
-    voiceOut.analyser.getFloatTimeDomainData(voiceOut.buf);
+const rms = (buf) => {
+  let sum = 0;
+  for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+  return Math.sqrt(sum / buf.length);
+};
+
+// Read a voice every frame and hand the orb what it is doing: how loud it is, and how much of it is low (the
+// body of the voice, to about 300 Hz), middle (vowels, to 2 kHz) and high (consonants, to 6 kHz).
+// gain: a kiosk's own voice arrives louder than a visitor's does through the microphone. Returns stop().
+function meter(analyser, gain) {
+  const wave = new Float32Array(analyser.fftSize), spectrum = new Uint8Array(analyser.frequencyBinCount);
+  const hz = analyser.context.sampleRate / analyser.fftSize;
+  const share = (from, to) => {
+    const a = Math.max(1, Math.round(from / hz)), b = Math.min(spectrum.length - 1, Math.round(to / hz));
     let sum = 0;
-    for (let i = 0; i < voiceOut.buf.length; i++) sum += voiceOut.buf[i] * voiceOut.buf[i];
-    Robot.mouth(1 + Math.min(2.6, Math.sqrt(sum / voiceOut.buf.length) * 11));
-    voiceOut.raf = requestAnimationFrame(step);
+    for (let i = a; i <= b; i++) sum += spectrum[i];
+    return sum / ((b - a + 1) * 255);
+  };
+  let raf = 0;
+  const step = () => {
+    analyser.getFloatTimeDomainData(wave);
+    analyser.getByteFrequencyData(spectrum);
+    Orb.level(Math.min(1, rms(wave) * gain));
+    Orb.bands(Math.min(1, share(80, 300) * 1.3), Math.min(1, share(300, 2000) * 1.7), Math.min(1, share(2000, 6000) * 2.6));
+    raf = requestAnimationFrame(step);
   };
   step();
+  return () => cancelAnimationFrame(raf);
+}
+
+function meterVoice(on) {
+  voiceOut.stop?.();
+  voiceOut.stop = on ? meter(voiceOut.analyser, 4.5) : null;
 }
 
 function stopSpeaking() {
@@ -577,21 +729,20 @@ function stopSpeaking() {
   state.speaking = null;
 }
 
-// Say something: a WAV (voice-memory's Piper voice) with lip-sync, or the browser's own voice.
-// onWord(fraction 0..1) lets a caption follow along. Resolves when finished (or stopped).
+// Say something: a WAV (voice-memory's Piper voice), measured so the orb moves with it, or the browser's own
+// voice. onWord(fraction 0..1) lets a caption follow along. Resolves when finished (or stopped).
 function speak({ src, text, onWord }) {
   stopSpeaking();
   if (!state.config?.speak || (!src && !text)) return Promise.resolve(false);
-  const robot = Robot.el();
   return new Promise((resolve) => {
-    let done = false, raf = 0;
+    let done = false, raf = 0, timer = 0;
     const finish = (ok) => {
       if (done) return;
       done = true;
       cancelAnimationFrame(raf);
-      lipSync(false);
-      robot.classList.remove("no-lipsync");
-      if (robot.dataset.mode === "speaking") Robot.mood("idle");
+      clearInterval(timer);
+      meterVoice(false);
+      if (Stage.mode === "speaking") Stage.mood("idle");
       onWord?.(1);
       resolve(ok);
     };
@@ -603,8 +754,8 @@ function speak({ src, text, onWord }) {
       audio.playbackRate = state.easy ? 0.88 : 1;  // Easy view: a little slower
       audio.onended = () => finish(true);
       audio.onerror = () => finish(false);
-      Robot.mood("speaking");
-      lipSync(true);
+      Stage.mood("speaking");
+      meterVoice(true);
       if (onWord) {
         const follow = () => {
           if (audio.duration) onWord(Math.min(1, audio.currentTime / audio.duration));
@@ -620,39 +771,42 @@ function speak({ src, text, onWord }) {
     const voices = speechSynthesis.getVoices();
     u.voice = voices.find((v) => v.lang === "en-IN") || voices.find((v) => v.lang.startsWith("en")) || null;
     u.rate = state.easy ? 0.8 : 0.95;
-    u.onboundary = (e) => onWord?.(Math.min(1, (e.charIndex + (e.charLength || 0)) / text.length));
+    // the caption follows the voice's word marks; a voice that sends none is followed by the clock instead
+    let marked = false;
+    const began = performance.now();
+    u.onboundary = (e) => {
+      marked = true;
+      Orb.beat();  // this voice can't be measured, but each word it starts can be felt
+      onWord?.(Math.min(1, (e.charIndex + (e.charLength || 0)) / text.length));
+    };
+    if (onWord) timer = setInterval(() => {
+      if (!marked) onWord(Math.min(0.97, ((performance.now() - began) / 1000) * 14 * u.rate / Math.max(1, text.length)));
+    }, 200);
     u.onend = () => finish(true);
     u.onerror = () => finish(false);
     state.speaking = { cancel: () => { speechSynthesis.cancel(); finish(false); } };
-    robot.classList.add("no-lipsync");
-    Robot.mood("speaking");
+    Stage.mood("speaking");  // nothing to measure here: the orb keeps time from the word marks (orb.js)
     speechSynthesis.speak(u);
   });
 }
 
 // An answer from voice-memory: its WAV when it sent one, otherwise the browser reads the text.
-function playAudio(b64, text, after = "idle") {
+function playAudio(b64, text, after = "idle", onWord) {
+  if (!state.config?.speak) { onWord?.(1); Stage.mood(after); return; }
   const src = b64 ? `data:audio/wav;base64,${b64}` : null;
-  speak({ src, text }).then(() => { if (Robot.el().dataset.mode === "idle") Robot.mood(after); });
-  if (!state.config?.speak) Robot.mood(after);
+  speak({ src, text, onWord }).then(() => { if (Stage.mode === "idle") Stage.mood(after); });
 }
 
 // ---------- greeting ----------
 async function greet({ withVoice = true } = {}) {
   const g = state.greeting;
-  if (!g) return;
-  Robot.wave();
-  const words = g.text.split(/\s+/);
-  const line = $("intro-line");
-  const show = (fraction) => { // the caption appears as it is spoken
-    const n = Math.max(1, Math.round(words.length * fraction));
-    line.textContent = words.slice(0, n).join(" ");
-  };
-  if (!withVoice || REDUCED_MOTION) show(1);
-  else show(0.02);
-  if (!withVoice) return false;
+  if (!g) return false;
+  const show = captionInto($("intro-line"), g.text);  // the caption brightens as it is spoken
+  if (!withVoice) { show(1); return false; }
+  Stage.flare();
+  if (REDUCED_MOTION) show(1);
   const ok = await speak({ src: g.audio_url, text: g.text, onWord: show });
-  if (!ok) show(1);
+  show(1);
   return ok;
 }
 
@@ -665,9 +819,9 @@ function showTapToStart() {
     btn.hidden = true;
     audioCtx().resume().catch(() => {});
     if (token !== state.introToken || !onIntro()) return;
-    if (e.target.closest(".intro-actions")) return; // "Ask me a question" / "Speak to me" go straight to the chat
-    if (e.target.closest("#robot")) return; // the robot's own click handler greets
-    greetThenChat(true);
+    // a button of its own (a question, the microphone, the map, the orb) does what it says, not the greeting
+    if (e.target.closest(".dock, .starters, .top, #orb, .wayfinder, .overlay, .nav")) return;
+    greetVisitor(true);
   };
   document.addEventListener("pointerdown", go, true);
 }
@@ -678,28 +832,26 @@ async function toggleMic() {
   if (state.recorder) return stopMic(true);
   if (state.busy) return;
   if (state.voiceInput === false) {
-    startConversation();
-    bubble("bot escalate", NO_VOICE);
+    Stage.status(NO_VOICE, "warn");
+    $("question").focus();
     return;
   }
   if (!navigator.mediaDevices?.getUserMedia) {
-    startConversation();
-    bubble("bot escalate", "This browser can't record here (it needs localhost or HTTPS). Please type your question.");
+    Stage.status("This browser can't record here (it needs localhost or HTTPS). Please type your question.", "warn");
     return;
   }
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
   } catch (err) {
-    startConversation();
-    bubble("bot escalate", err?.name === "NotFoundError"
-      ? "I can't find a microphone on this kiosk. Please type your question."
-      : MIC_BLOCKED);
+    Stage.status(err?.name === "NotFoundError" ? "I can't find a microphone on this kiosk. Please type your question." : MIC_BLOCKED, "warn");
     return;
   }
+  state.introToken++;  // the greeting gives way to the visitor
+  $("tap-start").hidden = true;
   stopSpeaking();
-  Robot.mood("listening");
-  Robot.caption("I'm listening…", "Speak now. I'll answer when you stop.");
+  Stage.mood("listening");
+  Stage.status("Listening. I'll answer when you stop.");
   const ctx = new AudioContext();
   const source = ctx.createMediaStreamSource(stream);
   const proc = ctx.createScriptProcessor(4096, 1, 1);
@@ -710,9 +862,8 @@ async function toggleMic() {
     const data = new Float32Array(e.inputBuffer.getChannelData(0));
     chunks.push(data);
     const secs = data.length / ctx.sampleRate;
-    let sum = 0;
-    for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
-    if (Math.sqrt(sum / data.length) >= VAD.silence_rms) { heard += secs; quiet = 0; } else if (heard) quiet += secs;
+    const loud = rms(data);
+    if (loud >= VAD.silence_rms) { heard += secs; quiet = 0; } else if (heard) quiet += secs;
     const total = chunks.length * secs;
     if (heard >= 0.2 && quiet >= VAD.end_silence_s) stopMic(true);
     else if (!heard && total >= VAD.start_timeout_s) stopMic(false, "I didn't hear anything. Tap the microphone and speak, or type your question.");
@@ -720,7 +871,10 @@ async function toggleMic() {
   };
   source.connect(proc);
   proc.connect(ctx.destination);
-  state.recorder = { stream, ctx, proc, source, chunks };
+  const hearing = ctx.createAnalyser();  // the orb moves with the visitor's own voice
+  hearing.fftSize = 1024;
+  source.connect(hearing);
+  state.recorder = { stream, ctx, proc, source, chunks, stopMeter: meter(hearing, 9) };
   $("mic").classList.add("recording");
   $("mic").setAttribute("aria-label", "Stop and send");
   $("question").placeholder = "Listening… just speak, I'll answer when you stop";
@@ -731,25 +885,25 @@ async function stopMic(send, notice) {
   if (!r) return;
   state.recorder = null;
   r.proc.onaudioprocess = null;
+  r.stopMeter();
   r.proc.disconnect(); r.source.disconnect();
   r.stream.getTracks().forEach((t) => t.stop());
   const rate = r.ctx.sampleRate;
   await r.ctx.close();
   $("mic").classList.remove("recording");
   $("mic").setAttribute("aria-label", "Speak your question");
-  $("question").placeholder = "Type your question, or tap the microphone";
-  Robot.mood("idle");
-  if (notice) { startConversation(); bubble("bot", notice); Robot.caption("I didn't catch that.", "Tap the microphone and try again."); }
+  $("question").placeholder = state.voiceInput === false ? "Type your question" : TYPE_OR_SPEAK;
+  Stage.mood("idle");
+  Stage.status(notice || "", notice ? "warn" : "");
   if (!send) return;
   const total = r.chunks.reduce((n, c) => n + c.length, 0);
   if (total < rate * 0.3) return; // under 0.3 s: a mis-tap
-  Robot.mood("thinking");
-  Robot.caption("Let me check that for you…", "");
 
-  startConversation();
   spendOptions();
-  const mine = bubble("visitor", "🎤 …");
-  const thinking = bubble("bot thinking", "Let me check…");
+  beginExchange();
+  const mine = line("visitor pending", "…");
+  const thinking = line("reply thinking", "Let me check");
+  Stage.mood("thinking");
   setBusy(true);
   try {
     const form = new FormData();
@@ -757,13 +911,14 @@ async function stopMic(send, notice) {
     form.append("session_id", state.session);
     form.append("audio", encodeWav(r.chunks, rate), "speech.wav");
     const result = await api("/api/turn/audio", form);
+    mine.classList.remove("pending");
     mine.textContent = result.turn.transcript || "(I didn't catch that)";
     showResult(result, thinking);
   } catch {
-    thinking.className = "bubble bot escalate";
+    mine.remove();
+    thinking.className = "line reply escalate";
     thinking.textContent = "Sorry, I couldn't hear that properly. Please type your question or ask the receptionist.";
-    Robot.mood("sorry");
-    Robot.caption("Sorry, I couldn't hear that properly.", "Please type your question or ask the receptionist.");
+    Stage.mood("sorry");
   } finally {
     setBusy(false);
   }
@@ -789,11 +944,12 @@ function encodeWav(chunks, rate) {
 // ---------- receptionist, new visitor, idle reset ----------
 async function callReceptionist() {
   touch();
-  startConversation();
-  const node = bubble("bot escalate", "Calling the receptionist…");
-  Robot.mood("idle");
-  Robot.wave();
-  Robot.caption("I'm calling the receptionist for you.", "They'll be with you shortly.");
+  spendOptions();
+  stopSpeaking();
+  beginExchange();
+  const node = line("reply escalate", "Calling the receptionist…");
+  Stage.mood("idle");
+  Stage.flare();
   try {
     const t = await api("/api/receptionist", { session_id: state.session });
     node.textContent = t.message || "The receptionist has been told and will be with you shortly. You can also walk over to the desk.";
@@ -816,9 +972,11 @@ function newVisitor({ spoken = false } = {}) {
   window.closeExplore?.();
   stopSpeaking();
   $("thread").replaceChildren();
-  $("welcome").hidden = false;
+  state.exchange = null;
   $("question").value = "";
+  state.panelBy = "route";  // whoever opened the map has gone: it goes too
   showDetails({}, [], []);
+  closeWayfinder();
   showIntro({ withVoice: spoken }); // an idle reset greets silently: the visitor has walked away
 }
 
@@ -850,6 +1008,7 @@ function setVoiceInput(available) {
   state.voiceInput = available;
   $("mic").classList.toggle("off", !available);
   $("mic").title = available ? "Tap to speak" : NO_VOICE;
+  if (!state.recorder) $("question").placeholder = available ? TYPE_OR_SPEAK : "Type your question";
 }
 
 function setStatus(ok) {
@@ -869,20 +1028,20 @@ async function checkHealth() {
 
 function tick() {
   const now = new Date();
-  $("clock").innerHTML = "";
   const time = document.createElement("strong");
   time.textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const day = document.createElement("span");
   day.textContent = now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "short" });
-  $("clock").append(time, day);
+  $("clock").replaceChildren(time, day);
 }
 
 // ---------- wake on approach ----------
-// While nobody is at the kiosk the welcome screen dims; when someone walks up (seen by the webcam, or just touching
-// the screen) it brightens, the robot waves and greets. Settings: kiosk.wake in config/settings.yaml.
+// While nobody is at the kiosk the welcome dims; when someone walks up (seen by the webcam, or just touching the
+// screen) it brightens and greets them. Settings: kiosk.wake in config/settings.yaml.
 function setAsleep(on) {
   state.asleep = on;
   document.body.classList.toggle("asleep", on);
+  Orb.asleep(on);
 }
 
 async function wakeUp() {
@@ -891,7 +1050,7 @@ async function wakeUp() {
   if (Date.now() - state.lastWake < 30000) return; // greeted a moment ago: don't repeat for the same person
   state.lastWake = Date.now();
   const withVoice = !!state.config?.speak && await soundAllowed();
-  showIntro({ withVoice }); // robot steps forward, waves, speaks (or shows "touch to hear me" if sound is still blocked)
+  showIntro({ withVoice }); // the orb flares and the greeting is spoken (or "touch to hear me" if sound is still blocked)
 }
 
 function startWake() {
@@ -914,6 +1073,7 @@ function startWake() {
 
 // ---------- start ----------
 async function start() {
+  Orb.mount($("orb"));
   tick(); setInterval(tick, 15000);
   state.config = await api("/api/config");
   state.map = await api("/api/map");
@@ -940,25 +1100,22 @@ async function start() {
     ask(q);
   });
   $("question").addEventListener("input", touch);
+  new ResizeObserver(pinExchange).observe($("thread"));
+  for (const el of [document.querySelector(".stage"), $("intro"), $("orb-status"), $("facts-panel")]) fitWatch.observe(el);
+  for (const ev of ["wheel", "touchmove"]) $("thread").addEventListener(ev, () => { state.browsing = true; touch(); }, { passive: true });
   for (const chip of document.querySelectorAll(".chip")) chip.addEventListener("click", () => ask(chip.textContent));
   $("mic").addEventListener("click", toggleMic);
   $("human").addEventListener("click", callReceptionist);
   $("a11y").addEventListener("click", () => { touch(); setEasy(!state.easy); });
   $("newvisitor").addEventListener("click", () => newVisitor({ spoken: true }));
-  $("robot").addEventListener("click", () => {
-    if (onIntro()) { $("tap-start").hidden = true; audioCtx().resume().catch(() => {}); greetThenChat(true); return; }
+  $("map-toggle").addEventListener("click", toggleMap);
+  $("wf-close").addEventListener("click", () => { touch(); closeWayfinder(); });
+  $("orb").addEventListener("click", () => {
     touch();
     if (state.busy || state.recorder) return;
-    Robot.wave(); Robot.hop();
+    if (onIntro()) { $("tap-start").hidden = true; state.introToken++; audioCtx().resume().catch(() => {}); greetVisitor(true); return; }
+    Stage.flare();
   });
-  $("intro-ask").addEventListener("click", () => enterChat({ focus: true }));
-  $("intro-mic").addEventListener("click", () => enterChat({ mic: true }));
-  document.addEventListener("pointermove", followPointer);
-  document.addEventListener("pointerdown", followPointer);
-  setInterval(() => { // nobody here: wave now and then to invite people over
-    if ((onIntro() || !state.talked) && !state.busy && !state.recorder && !state.speaking && !state.asleep
-        && document.visibilityState === "visible") Robot.wave();
-  }, 25000);
   startWake();
   $("pano-btn").addEventListener("click", openPanorama);
   $("pano-close").addEventListener("click", closePanorama);
@@ -970,7 +1127,7 @@ async function start() {
   $("nav-prev").addEventListener("click", () => showNavStep(Math.max(0, nav.i - 1)));
   $("nav-next").addEventListener("click", () => showNavStep(Math.min(nav.route.steps.length - 1, nav.i + 1)));
   $("nav-play").addEventListener("click", () => {
-    if (nav.playing) { nav.playing = false; nav.token++; stopSpeaking(); $("nav-play").innerHTML = "&#9654; Play"; return; }
+    if (nav.playing) { nav.playing = false; nav.token++; stopSpeaking(); setPlay("play"); return; }
     const last = nav.route.steps.length - 1;
     showNavStep(nav.i === last ? 0 : nav.i, { play: true });
   });

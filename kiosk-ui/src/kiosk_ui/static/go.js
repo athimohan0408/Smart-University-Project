@@ -52,7 +52,7 @@ async function ready3d() {
     $("dim").hidden = true;
     return false;
   }
-  go.view3d ||= go.three.create($("map3d"), go.map);
+  go.view3d ||= go.three.create($("map3d"), go.map, { theme: "day" });  // the kiosk screen's look
   return true;
 }
 
