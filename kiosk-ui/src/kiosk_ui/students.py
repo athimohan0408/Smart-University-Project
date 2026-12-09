@@ -4,7 +4,8 @@ The roster (``data/students.yaml``: names, register numbers, electives) says who
 meets comes from the faculty timetable (rag-core's ``faculty.json``, which the admin dashboard keeps current): every
 session whose line reads "<timetable_label> <CODE>[ LAB]" ("9.45 to 11.45 am - 5 MSAIM SP LAB"). An elective
 session counts only for the students who take that elective; it is held in the elective's room, every other
-session in the class's own classroom.
+session in the class's own classroom. A class list may not say who takes which elective (no ``electives:`` for a
+student): then an elective period is answered with the choices and their rooms, never a guess at one of them.
 
 It never claims where a student actually is, only where the timetable puts their class. No contact details.
 """
@@ -147,9 +148,9 @@ class StudentBook:
     # ---- who is the visitor asking about? -------------------------------------------------------------------
 
     def match(self, text: str, faculty_names: list[str] = ()) -> tuple[list[Student], bool]:
-        """Students the question names: by register number, by two or more words of a name, or by one word that only
-        a student's name has (not a teacher's: "Varghese" could be Dr Nisha Varghese). Best matches only, and whether
-        the match is a strong one (a register number or two words of a name)."""
+        """Students the question names: by register number, by the whole name as written (initials too), by two or more
+        words of a name, or by one word that only a student's name has (not a teacher's: "Varghese" could be Dr Nisha
+        Varghese). Best matches only, and whether the match is a strong one (a register number or two words of a name)."""
         if regs := set(_REG.findall(text)):
             return [s for s in self.students if s.reg in regs], True
         text = _OWN_NAME.sub(" ", text)
@@ -161,7 +162,13 @@ class StudentBook:
         for s in self.students:
             score = 0
             for name in s.names:
-                toks = {w for w in _tokens(name) if len(w) >= 2}
+                whole = _tokens(name)
+                n = len(whole)
+                if n >= 2 and any(seq[i:i + n] == whole for i in range(len(seq) - n + 1)):
+                    # the whole name as written, initials included ("P R Neha"): that's who they mean, even when
+                    # the one long word left is also a teacher's name
+                    score = max(score, n + 1)
+                toks = {w for w in whole if len(w) >= 2}
                 hits = toks & words
                 if len(hits) >= 2:
                     score = max(score, len(hits) + 1)  # two words of the name: that's who they mean
@@ -178,8 +185,14 @@ class StudentBook:
 
     # ---- where is their class? -------------------------------------------------------------------------------
 
+    def knows_electives(self, s: Student) -> bool:
+        """False when the roster doesn't say which electives this student takes (none listed, and the class has some)."""
+        return bool(s.electives) or not self.classes[s.class_id].electives
+
     def sessions_for(self, s: Student) -> list[Session]:
         sc = self.classes[s.class_id]
+        if not self.knows_electives(s):
+            return list(sc.sessions)  # any elective could be theirs: answer() names the choices, not one room
         return [x for x in sc.sessions if x.code not in sc.electives or x.code in s.electives]
 
     def now_and_next(self, s: Student, now: datetime) -> tuple[list[Session], tuple[int, Session] | None]:
@@ -201,7 +214,7 @@ class StudentBook:
                room_name=lambda r: f"room {r}") -> Answer | None:
         """The kiosk's answer to a question about a student, or None when the question names no student."""
         found, strong = self.match(text, faculty_names)
-        if not found or not (strong or _ASKING_WHERE.search(text)):
+        if not found or not (strong or _ASKING_WHERE.search(text) or self._just_the_name(text, found)):
             return None
         if len(found) > 1:
             if len(found) <= 4:
@@ -215,6 +228,18 @@ class StudentBook:
         sc = self.classes[s.class_id]
         current, nxt = self.now_and_next(s, now)
         who = f"{s.name} is a {sc.name} student."
+        unknown = not self.knows_electives(s)
+        if current and unknown:
+            core = [x for x in current if x.code not in sc.electives]
+            if not core:  # an elective period, and we don't know which elective is theirs
+                until = max(x.end for x in current)
+                choices, several = self._choices(sc, current, room_name)
+                if several:
+                    return Answer(f"{who} By the timetable, their class has electives right now, until {until}: "
+                                  f"{choices}. I don't know which one {s.name} takes, so I can't say which room.")
+                return Answer(f"{who} By the timetable, their class has an elective right now, until {until}: "
+                              f"{choices}, for the students who take it. I don't know whether {s.name} takes it.")
+            current = core
         if current:
             # one name per subject: "ADA" and "ADA LAB" at the same time is one session
             codes = {x.code: all(y.lab for y in current if y.code == x.code) for x in current}
@@ -227,12 +252,34 @@ class StudentBook:
         if nxt is not None:
             ahead, x = nxt
             when = "today" if ahead == 0 else "tomorrow" if ahead == 1 else f"on {x.day}"
+            if unknown and x.code in sc.electives:  # the next period is an elective: name the choices, draw no route
+                same = [y for y in sc.sessions if y.day == x.day and y.start == x.start and y.code in sc.electives]
+                choices, several = self._choices(sc, same, room_name)
+                text += (f" Their next class is an elective {when} at {x.start}: {choices}"
+                         + (f". I don't know which one {s.name} takes." if several else ", for the students who take it."))
+                return Answer(text)
             room = sc.room_for(x.code)
             text += (f" Their next class is {self._what(sc, x)} {when} at {x.start}, in {room_name(room)}. "
                      "I've shown you the way there on the map.")
             return Answer(text, room_id=f"room:{room.casefold()}")
         text += f" Their classroom is {room_name(sc.classroom)}. I've shown you the way there on the map."
         return Answer(text, room_id=f"room:{sc.classroom.casefold()}")
+
+    @staticmethod
+    def _just_the_name(text: str, found: list[Student]) -> bool:
+        """The whole message is a student's name, or part of it ("Riya"): typed at a kiosk, that means "where is
+        ...?". Anything else said with a single name ("thanks Riya") still needs a question. (A name given inside one
+        of voice-memory's dialogues, "who is the message from?", never gets here: those turns are skipped.)"""
+        said = set(_tokens(text))
+        return bool(said) and any(said <= set(_tokens(name)) for s in found for name in s.names)
+
+    @classmethod
+    def _choices(cls, sc: SchoolClass, sessions: list[Session], room_name) -> tuple[str, bool]:
+        """'MLOps in room 815 or Modern Optimization Techniques in the MCA Lab, room 811', and whether there is more
+        than one choice. "ADA" and "ADA LAB" at the same time are one choice."""
+        codes = {x.code: all(y.lab for y in sessions if y.code == x.code) for x in sessions}
+        parts = [f"{cls._what(sc, Session('', '', '', c, lab))} in {room_name(sc.room_for(c))}" for c, lab in codes.items()]
+        return (", ".join(parts[:-1]) + " or " + parts[-1] if len(parts) > 1 else parts[0]), len(parts) > 1
 
     @staticmethod
     def _what(sc: SchoolClass, x: Session) -> str:
