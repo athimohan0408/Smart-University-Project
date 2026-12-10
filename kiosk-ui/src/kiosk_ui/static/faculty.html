@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CLARA · Faculty</title>
+  <link rel="icon" href="/static/christ-logo.png">
+  <meta name="color-scheme" content="light">
+  <link rel="preload" href="/static/vendor/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/vendor/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/common.css">
+  <link rel="stylesheet" href="/static/dashboard.css">
+  <link rel="stylesheet" href="/static/admin.css">
+  <link rel="stylesheet" href="/static/faculty.css">
+</head>
+<body>
+  <header class="masthead">
+    <img class="logo" src="/static/christ-logo.png" alt="CHRIST (Deemed to be University)">
+    <div class="masthead-title">
+      <div class="eyebrow"><span class="clara">CLARA</span> · AI Receptionist</div>
+      <h1>Faculty</h1>
+      <div class="where">Central Block · 8th Floor · your day and the classrooms</div>
+    </div>
+    <div class="masthead-right admin-links">
+      <span id="who" class="who" hidden></span>
+      <button id="signout" class="secondary" type="button" hidden>Sign out</button>
+    </div>
+  </header>
+  <nav class="site-nav" aria-label="All pages">
+    <a href="/" target="_blank" rel="noopener">Kiosk screen</a>
+    <a href="/dashboard">Analytics</a>
+    <a href="/admin">Admin</a>
+    <a href="/faculty" aria-current="page">Faculty</a>
+    <a href="/go" target="_blank" rel="noopener">Phone directions</a>
+    <a href="/qr" target="_blank" rel="noopener">QR stickers</a>
+  </nav>
+
+  <main id="gate" class="gate" hidden>
+    <form id="signin" class="card gate-card">
+      <h2>Sign in</h2>
+      <p class="hint">With the account the department office made for you (the same one as on the Admin page).</p>
+      <label>Username <input name="username" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <p class="error" role="alert"></p>
+      <button class="btn btn-navy" type="submit">Sign in</button>
+    </form>
+  </main>
+
+  <main id="app" class="dash admin" hidden>
+    <p id="flash" class="flash" role="status" hidden></p>
+    <section class="grid">
+      <div class="card" id="my-day">
+        <h2>My day</h2>
+        <p id="md-status" class="md-status"></p>
+        <div id="md-quick" class="row-form"></div>
+        <h3>My classes today</h3>
+        <ul id="md-classes" class="list compact"></ul>
+      </div>
+
+      <div class="card">
+        <h2>Book a free classroom</h2>
+        <p class="hint">Everyone on this page sees it straight away, and the kiosk stops offering the room as free.
+          Tip: click an empty part of the timeline below to fill this in.</p>
+        <form id="bk-form" class="stack">
+          <div class="two">
+            <label>Room <select name="room" id="bk-room" required></select></label>
+            <label>Date <input name="day" type="date" required></label>
+          </div>
+          <div class="two">
+            <label>From <input name="start" type="time" required step="300"></label>
+            <label>Until <input name="end" type="time" required step="300"></label>
+          </div>
+          <label>What for (optional) <input name="purpose" maxlength="120" placeholder="e.g. extra class for 5 MCA A"></label>
+          <button class="btn btn-navy" type="submit">Book it</button>
+        </form>
+      </div>
+
+      <div class="card wide">
+        <div class="tl-head">
+          <h2>Classrooms</h2>
+          <div class="tl-controls">
+            <button id="tl-prev" class="ghost small" type="button" aria-label="The day before">‹</button>
+            <input id="tl-day" type="date" aria-label="Day">
+            <button id="tl-next" class="ghost small" type="button" aria-label="The day after">›</button>
+            <button id="tl-today" class="secondary small" type="button">Today</button>
+          </div>
+        </div>
+        <p id="tl-free" class="tl-free"></p>
+        <div class="legend">
+          <span><i class="k-class"></i>Timetable class</span><span><i class="k-booking"></i>Booked by a faculty member</span>
+          <span><i class="k-mine"></i>Booked by you</span><span><i class="k-opened"></i>Opened by the office</span>
+          <span><i class="k-closed"></i>Closed</span>
+        </div>
+        <div id="timeline" class="timeline"></div>
+      </div>
+
+      <div class="card wide">
+        <h2>Students absent</h2>
+        <p class="hint">Mark a student of your class absent: if someone asks the kiosk where they are, it says they were
+          marked absent instead of sending them to the classroom. The note is for staff only; the kiosk never says it.</p>
+        <div id="absences"></div>
+      </div>
+
+      <div class="card">
+        <h2>My bookings</h2>
+        <ul id="bk-mine" class="list"></ul>
+      </div>
+      <div class="card">
+        <h2>Updates</h2>
+        <p class="hint">Classrooms booked by others, today and later, the newest first.</p>
+        <ul id="bk-updates" class="list"></ul>
+      </div>
+    </section>
+  </main>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="tip" class="tip" role="tooltip" hidden></div>
+
+  <script src="/static/notices.js"></script>
+  <script src="/static/absences.js"></script>
+  <script src="/static/faculty.js"></script>
+</body>
+</html>

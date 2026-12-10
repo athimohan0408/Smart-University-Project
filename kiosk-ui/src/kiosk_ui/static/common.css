@@ -174,3 +174,6 @@ button:active:not(:disabled) { transform: scale(.98); }
   filter: drop-shadow(0 0 6px rgba(255, 99, 46, .5)); }
 .map .walker { fill: #fff; stroke: var(--signal); stroke-width: 6; filter: drop-shadow(0 2px 6px rgba(15, 31, 28, .35)); }
 @media (prefers-reduced-motion: reduce) { .map .route { animation: none; } }
+
+/* the project's name in the staff pages' header */
+.eyebrow .clara { font: 800 .95rem var(--display); letter-spacing: .08em; color: var(--here); }

@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 import uuid
 from collections.abc import Callable
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -19,8 +19,8 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Resp
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from kiosk_ui.admin_store import (STATUS_LABELS, AdminStore, Announcement, Audience, Closure, FacultyStatus, InfoEdit,
-                                   LostItem, Role, RoomOpening, User)
+from kiosk_ui.admin_store import (STATUS_LABELS, Absence, AdminStore, Announcement, Audience, Closure, FacultyStatus,
+                                   InfoEdit, LostItem, Receptionist, Role, RoomBooking, RoomOpening, User)
 from kiosk_ui.notices import DEFAULT_COLLECT, audiences, floor_classes
 from kiosk_ui.timetable import Timetables
 
@@ -93,6 +93,21 @@ class ClosureIn(BaseModel):
     until: date | None = None
 
 
+class BookingIn(BaseModel):
+    room: str = Field(min_length=1, max_length=10)
+    day: date
+    start: time
+    end: time
+    purpose: str | None = Field(default=None, max_length=120)
+
+
+class AbsenceIn(BaseModel):
+    regs: list[str] = Field(min_length=1, max_length=200)  # register numbers
+    start: date
+    end: date | None = None  # None: that day only
+    note: str | None = Field(default=None, max_length=120)
+
+
 class PublishIn(BaseModel):
     pending: str
     note: str | None = Field(default=None, max_length=200)
@@ -108,7 +123,7 @@ def _clean(text: str | None) -> str | None:
 
 
 def create_admin_router(*, store: AdminStore, settings, kb, fmap, refresh_kiosk: Callable[[], None],
-                        rag_transport: httpx.BaseTransport | None = None) -> APIRouter:
+                        rag_transport: httpx.BaseTransport | None = None, mailer=None) -> APIRouter:
     """kb: the server's live faculty directory (``kb.directory``); refresh_kiosk: re-read faculty.json after
     rag-core rebuilt it."""
     router = APIRouter(prefix="/api/admin", include_in_schema=False)
@@ -402,6 +417,191 @@ def create_admin_router(*, store: AdminStore, settings, kb, fmap, refresh_kiosk:
         store.save()
         store.log(user.username, "cancelled a classroom opening", f"{gone[0].room} on {gone[0].day}")
         return {"status": "removed"}
+
+    # ---------- the faculty dashboard: classrooms through the day, and faculty bookings ----------
+    def hm(t: time) -> str:
+        return t.strftime("%H:%M")
+
+    def booker_name(user: User) -> str:
+        return kb.directory.display.get(user.faculty_id or "", user.name)
+
+    @router.get("/my-day")
+    def my_day(user: User = Depends(current_user)) -> dict:
+        """The signed-in person, their timetable today and their status (a faculty account), for the faculty page."""
+        now = datetime.now()
+        cid = user.faculty_id
+        classes = sorted((c for c in kb.directory.classes.get(cid or "", []) if c["day"] == now.strftime("%A")),
+                         key=lambda c: c["start"])
+        return {"name": booker_name(user), "role": user.role, "faculty_id": cid, "classes": classes,
+                "status": store.status_now(cid, now) if cid else None, "today": now.date().isoformat(),
+                "now": now.strftime("%H:%M")}
+
+    @router.get("/rooms/day")
+    def rooms_day(day: date | None = None, _: User = Depends(current_user)) -> dict:
+        """Every classroom and lab through one day: timetabled classes, faculty bookings, the office's openings and
+        closures. The faculty dashboard draws it as a timeline and polls it for changes."""
+        day = day or date.today()
+        weekday = day.strftime("%A")
+        rooms = []
+        for r in kb.rooms.rooms:
+            items = [{"kind": "class", "start": a, "end": b, "label": who} for a, b, who in kb.rooms.day_sessions(r, weekday)]
+            items += [{"kind": "booking", "start": b.start, "end": b.end, "label": b.purpose or "Booked", "by": b.by_name,
+                       "id": b.id, "by_user": b.by_user} for b in store.bookings_on(r.number, day)]
+            items += [{"kind": "opened", "start": o.start, "end": o.end, "label": f"Opened by the office for {o.audience}",
+                       "note": o.note} for o in store.state.room_openings if o.room == r.number and o.day == day]
+            c = store.closure_now(r.id, day)
+            rooms.append({"number": r.number, "name": r.name, "lab": r.lab, "items": sorted(items, key=lambda i: i["start"]),
+                          "closed": c.reason if c else None})
+        return {"day": day.isoformat(), "weekday": weekday, "rooms": rooms,
+                "now": datetime.now().strftime("%H:%M") if day == date.today() else None}
+
+    @router.get("/room-bookings")
+    def room_bookings(_: User = Depends(current_user)) -> list[RoomBooking]:
+        """Today's and later bookings, newest first: the faculty dashboard's "updates"."""
+        today = date.today()
+        return sorted((b for b in store.state.room_bookings if b.day >= today), key=lambda b: b.created_at, reverse=True)
+
+    @router.post("/room-bookings")
+    def book_room(body: BookingIn, user: User = Depends(current_user)) -> RoomBooking:
+        rooms = {r.number.casefold(): r for r in kb.rooms.rooms}
+        room = rooms.get(body.room.strip().casefold().removeprefix("room").strip())
+        if room is None:
+            raise HTTPException(status_code=422, detail=f"Room {body.room} isn't a classroom or lab on this floor.")
+        start, end = hm(body.start), hm(body.end)
+        if end <= start:
+            raise HTTPException(status_code=422, detail="It ends before it starts.")
+        if datetime.combine(body.day, body.end) <= datetime.now():
+            raise HTTPException(status_code=422, detail="That time has already passed.")
+        if (c := store.closure_now(room.id, body.day)) is not None:
+            raise HTTPException(status_code=409, detail=f"Room {room.number} is closed: {c.reason}.")
+        for b in store.bookings_on(room.number, body.day):
+            if b.overlaps(body.day, start, end):
+                raise HTTPException(status_code=409, detail=f"{b.by_name} has already booked room {room.number} "
+                                                            f"from {b.start} to {b.end}.")
+        openings = [o for o in store.state.room_openings if o.room == room.number and o.day == body.day]
+        for a, b, who in kb.rooms.day_sessions(room, body.day.strftime("%A")):
+            lo, hi = max(a, start), min(b, end)
+            if lo < hi and not any(o.start <= lo and hi <= o.end for o in openings):
+                raise HTTPException(status_code=409, detail=f"The timetable has {who} in room {room.number} from {a} to "
+                                                            f"{b}. Pick a free time, or ask the office to open the room.")
+        booking = RoomBooking(id=uuid.uuid4().hex[:10], room=room.number, day=body.day, start=start, end=end,
+                              purpose=_clean(body.purpose), faculty_id=user.faculty_id, by_user=user.username,
+                              by_name=booker_name(user), created_at=_utc())
+        store.state.room_bookings.append(booking)
+        store.save()
+        store.log(user.username, "booked a classroom", f"{booking.room} on {booking.day} {start}-{end}")
+        return booking
+
+    @router.delete("/room-bookings/{bid}")
+    def cancel_booking(bid: str, user: User = Depends(current_user)) -> dict:
+        found = next((b for b in store.state.room_bookings if b.id == bid), None)
+        if found is None:
+            raise HTTPException(status_code=404, detail="No such booking.")
+        if user.role != "admin" and found.by_user != user.username:
+            raise HTTPException(status_code=403, detail="You can cancel only your own bookings.")
+        store.state.room_bookings = [b for b in store.state.room_bookings if b.id != bid]
+        store.save()
+        store.log(user.username, "cancelled a classroom booking", f"{found.room} on {found.day} {found.start}-{found.end}")
+        return {"status": "cancelled"}
+
+    # ---------- the receptionist: who "Call the receptionist" emails ----------
+    @router.get("/receptionist")
+    def receptionist(_: User = Depends(admin_only)) -> dict:
+        r = store.state.receptionist
+        return {"contact": r.model_dump() if r else None, "mail_ready": bool(mailer and mailer.ready()),
+                "mail": mailer.recent(30) if mailer else []}
+
+    @router.put("/receptionist")
+    def set_receptionist(body: Receptionist, user: User = Depends(admin_only)) -> dict:
+        store.state.receptionist = Receptionist(name=" ".join(body.name.split()), email=body.email.strip())
+        store.save()
+        store.log(user.username, "set the receptionist's contact", store.state.receptionist.name)
+        return {"status": "saved"}
+
+    @router.post("/receptionist/test")
+    def test_receptionist(user: User = Depends(admin_only)) -> dict:
+        r = store.state.receptionist
+        if r is None:
+            raise HTTPException(status_code=409, detail="Save the receptionist's name and email first.")
+        if mailer is None:
+            raise HTTPException(status_code=503, detail="Email isn't available on this kiosk.")
+        mid = mailer.send_later(r.name, r.email, "Test from the 8th floor kiosk",
+                                f"Hello {r.name},\n\nThis is a test from the 8th Floor AI Receptionist, sent by "
+                                f"{user.name or user.username} from the admin page. When a visitor asks for help at "
+                                "the kiosk, you will get an email like this one with their questions.\n\n"
+                                "Sent automatically by the 8th Floor AI Receptionist. Replies to this email are not read.",
+                                "test")
+        return {"status": "queued", "id": mid}
+
+    # ---------- students marked absent: by a teacher of their class, or the office ----------
+    def my_classes(user: User) -> list:
+        """The classes this account may mark: every class for the office, the classes they teach for faculty."""
+        classes = list(kb.students.classes.values()) if kb.students else []
+        if user.role == "admin":
+            return classes
+        return [c for c in classes if user.faculty_id and user.faculty_id in c.teachers]
+
+    @router.get("/students")
+    def students(day: date | None = None, user: User = Depends(current_user)) -> dict:
+        """The class lists this account may mark, each student with their absence that day (if any)."""
+        day = day or date.today()
+        out = []
+        for c in my_classes(user):
+            rows = []
+            for st in sorted((x for x in kb.students.students if x.class_id == c.id), key=lambda x: x.name.casefold()):
+                a = store.absent_on(st.reg, day)
+                rows.append({"reg": st.reg, "name": st.name,
+                             "absent": a.model_dump(mode="json") if a else None})
+            out.append({"id": c.id, "name": c.name, "classroom": c.classroom, "students": rows})
+        return {"day": day.isoformat(), "classes": out}
+
+    @router.post("/absences")
+    def mark_absent(body: AbsenceIn, user: User = Depends(current_user)) -> dict:
+        end = body.end or body.start
+        if end < body.start:
+            raise HTTPException(status_code=422, detail="It ends before it starts.")
+        if (end - body.start).days > 60:
+            raise HTTPException(status_code=422, detail="Mark at most 60 days at a time.")
+        allowed = {c.id for c in my_classes(user)}
+        marked = []
+        for reg in dict.fromkeys(r.strip() for r in body.regs):
+            st = kb.students.student(reg) if kb.students else None
+            if st is None:
+                raise HTTPException(status_code=404, detail=f"No student with register number {reg}.")
+            if st.class_id not in allowed:
+                raise HTTPException(status_code=403, detail=f"You can mark only the students of classes you teach "
+                                                            f"({st.name} isn't one).")
+            # replace what overlaps, so a student has at most one absence on any day
+            store.state.absences = [a for a in store.state.absences
+                                    if not (a.reg == reg and a.start <= end and body.start <= a.end)]
+            a = Absence(id=uuid.uuid4().hex[:10], reg=reg, start=body.start, end=end, note=_clean(body.note),
+                        by_user=user.username, by_name=booker_name(user), set_at=_utc())
+            store.state.absences.append(a)
+            marked.append(st.name)
+        store.save()
+        span = f"{body.start}" if end == body.start else f"{body.start} to {end}"
+        store.log(user.username, "marked students absent", f"{', '.join(marked)} on {span}")
+        return {"status": "marked", "students": marked}
+
+    @router.delete("/absences/{reg}")
+    def mark_present(reg: str, day: date, user: User = Depends(current_user)) -> dict:
+        """Present again on that day; an absence over several days keeps the other days."""
+        st = kb.students.student(reg) if kb.students else None
+        if st is None:
+            raise HTTPException(status_code=404, detail=f"No student with register number {reg}.")
+        if st.class_id not in {c.id for c in my_classes(user)}:
+            raise HTTPException(status_code=403, detail="You can change only the students of classes you teach.")
+        a = store.absent_on(reg, day)
+        if a is None:
+            return {"status": "present"}
+        store.state.absences.remove(a)
+        one = timedelta(days=1)
+        for lo, hi in ((a.start, day - one), (day + one, a.end)):
+            if lo <= hi:
+                store.state.absences.append(a.model_copy(update={"id": uuid.uuid4().hex[:10], "start": lo, "end": hi}))
+        store.save()
+        store.log(user.username, "marked a student present", f"{st.name} on {day}")
+        return {"status": "present"}
 
     # ---------- places: info, closed, photos ----------
     def place_or_404(pid: str):

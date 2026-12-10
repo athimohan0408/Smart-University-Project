@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Receptionist Admin</title>
+  <title>CLARA · Admin</title>
   <link rel="icon" href="/static/christ-logo.png">
   <meta name="color-scheme" content="light">
   <!-- the same fonts as the kiosk screen, served from this kiosk (static/vendor/): nothing here needs the internet -->
@@ -17,7 +17,7 @@
   <header class="masthead">
     <img class="logo" src="/static/christ-logo.png" alt="CHRIST (Deemed to be University)">
     <div class="masthead-title">
-      <div class="eyebrow">Smart University AI Receptionist</div>
+      <div class="eyebrow"><span class="clara">CLARA</span> · AI Receptionist</div>
       <h1>Admin</h1>
       <div class="where">Central Block · 8th Floor · for the department office</div>
     </div>
@@ -30,6 +30,7 @@
     <a href="/" target="_blank" rel="noopener">Kiosk screen</a>
     <a href="/dashboard">Analytics</a>
     <a href="/admin" aria-current="page">Admin</a>
+    <a href="/faculty">Faculty</a>
     <a href="/go" target="_blank" rel="noopener">Phone directions</a>
     <a href="/qr" target="_blank" rel="noopener">QR stickers</a>
     <a href="/docs" target="_blank" rel="noopener">API</a>
@@ -77,9 +78,11 @@
       <button role="tab" data-tab="timetable" data-admin>Timetable</button>
       <button role="tab" data-tab="faculty">Faculty status</button>
       <button role="tab" data-tab="announce" data-admin>Announcements</button>
-      <button role="tab" data-tab="openings" data-admin>Open a classroom</button>
+      <button role="tab" data-tab="openings" data-admin>Classrooms: open &amp; booked</button>
       <button role="tab" data-tab="lost" data-admin>Lost &amp; found</button>
       <button role="tab" data-tab="places" data-admin>Rooms &amp; places</button>
+      <button role="tab" data-tab="students">Students absent</button>
+      <button role="tab" data-tab="reception" data-admin>Receptionist</button>
       <button role="tab" data-tab="accounts">Accounts</button>
       <button role="tab" data-tab="log" data-admin>Change log</button>
     </nav>
@@ -196,6 +199,12 @@
           <h2>Opened classrooms</h2>
           <ul id="op-list" class="list"></ul>
         </div>
+        <div class="card wide">
+          <h2>Booked by faculty</h2>
+          <p class="hint">Classrooms faculty booked on the Faculty page, today and later. The kiosk doesn't offer them
+            as free while they are booked. You can cancel any of them.</p>
+          <ul id="bk-list" class="list"></ul>
+        </div>
       </div>
     </section>
 
@@ -270,6 +279,40 @@
       </div>
     </section>
 
+    <!-- students marked absent -->
+    <section id="tab-students" class="tab" hidden>
+      <div class="card">
+        <h2>Students absent</h2>
+        <p class="hint">Mark a student absent: if someone asks the kiosk where they are, it says they were marked absent
+          instead of sending them to the classroom. Faculty can do this for the classes they teach (on the Faculty page
+          too); the department office for every class. The note is for staff only; the kiosk never says it.</p>
+        <div id="absences"></div>
+      </div>
+    </section>
+
+    <!-- the receptionist: who "Call the receptionist" emails -->
+    <section id="tab-reception" class="tab" data-admin hidden>
+      <div class="grid">
+        <div class="card">
+          <h2>Call the receptionist</h2>
+          <p class="hint">When a visitor presses "Call the receptionist", or asks to speak to someone, this person gets an email
+            from the kiosk with the visitor's questions, so they know what help is needed before they walk over.</p>
+          <form id="rc-form" class="stack">
+            <label>Name <input name="name" maxlength="100" required placeholder="e.g. Varshitha"></label>
+            <label>Email <input name="email" type="email" maxlength="200" required></label>
+            <button class="btn btn-navy" type="submit">Save</button>
+          </form>
+          <p id="rc-mail" class="hint"></p>
+          <button id="rc-test" class="secondary small" type="button">Send a test email</button>
+        </div>
+        <div class="card">
+          <h2>Emails sent</h2>
+          <p class="hint">The newest first. "Not sent" means the kiosk has no mailbox to send from yet.</p>
+          <ul id="rc-log" class="list"></ul>
+        </div>
+      </div>
+    </section>
+
     <!-- accounts -->
     <section id="tab-accounts" class="tab" hidden>
       <div class="grid">
@@ -322,6 +365,8 @@
     </section>
   </main>
 
+  <script src="/static/notices.js"></script>
+  <script src="/static/absences.js"></script>
   <script src="/static/admin.js"></script>
 </body>
 </html>

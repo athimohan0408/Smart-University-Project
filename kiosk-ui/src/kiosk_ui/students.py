@@ -93,6 +93,7 @@ class SchoolClass:
     electives: set[str]
     rooms: dict[str, str]  # elective code -> room
     sessions: list[Session] = field(default_factory=list)
+    teachers: set[str] = field(default_factory=set)  # "faculty:<id>" of everyone with a session of this class
 
     def room_for(self, code: str) -> str:
         return self.rooms.get(code, self.classroom)
@@ -141,6 +142,8 @@ class StudentBook:
                     if not (t.get("day") and t.get("start_time") and t.get("end_time")):
                         continue
                     if m := pattern.search(t.get("raw") or ""):
+                        if fac.get("id"):
+                            sc.teachers.add(f"faculty:{fac['id']}")
                         found.add(Session(t["day"], _hm(t["start_time"]), _hm(t["end_time"]), m.group(1).upper(),
                                           bool(m.group(2))))
             sc.sessions = sorted(found, key=lambda s: (DAYS.index(s.day) if s.day in DAYS else 9, s.start, s.code))
@@ -210,9 +213,13 @@ class StudentBook:
                 nxt = (ahead, x)
         return current, nxt
 
+    def student(self, reg: str) -> Student | None:
+        return next((s for s in self.students if s.reg == reg), None)
+
     def answer(self, text: str, now: datetime, faculty_names: list[str] = (),
-               room_name=lambda r: f"room {r}") -> Answer | None:
-        """The kiosk's answer to a question about a student, or None when the question names no student."""
+               room_name=lambda r: f"room {r}", absent=lambda reg, day: False) -> Answer | None:
+        """The kiosk's answer to a question about a student, or None when the question names no student.
+        absent(reg, date): a teacher or the office marked them absent that day (admin dashboard)."""
         found, strong = self.match(text, faculty_names)
         if not found or not (strong or _ASKING_WHERE.search(text) or self._just_the_name(text, found)):
             return None
@@ -228,6 +235,9 @@ class StudentBook:
         sc = self.classes[s.class_id]
         current, nxt = self.now_and_next(s, now)
         who = f"{s.name} is a {sc.name} student."
+        if absent(s.reg, now.date()):  # never the reason: it may be personal
+            return Answer(f"{who} They have been marked absent today, so they are probably not in class. "
+                          "If you need to reach them, please ask the receptionist at the desk.")
         unknown = not self.knows_electives(s)
         if current and unknown:
             core = [x for x in current if x.code not in sc.electives]

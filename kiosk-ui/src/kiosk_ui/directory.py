@@ -27,6 +27,7 @@ class FacultyDirectory:
     display: dict[str, str] = field(default_factory=dict)  # canonical id -> "Dr Nisha Varghese"
     classes: dict[str, list[dict]] = field(default_factory=dict)  # canonical id -> timetable rows (day, start, end)
     consultation: dict[str, list[dict]] = field(default_factory=dict)  # canonical id -> consultation slots
+    gender: dict[str, str] = field(default_factory=dict)  # canonical id -> "female" / "male", from the faculty sheet
 
     @classmethod
     def load(cls, faculty_json: Path) -> FacultyDirectory:
@@ -37,6 +38,8 @@ class FacultyDirectory:
             cid = f"faculty:{fac['id']}"
             d.names[cid] = fac["full_name"]
             d.display[cid] = f"{fac['title']} {fac['full_name']}" if fac.get("title") else fac["full_name"]
+            if str(fac.get("gender") or "").casefold() in ("female", "male"):
+                d.gender[cid] = str(fac["gender"]).casefold()
             loc = fac.get("location") or {}
             if isinstance(loc, dict) and loc.get("on_8th_floor") and loc.get("room"):
                 d.rooms[cid] = str(loc["room"])
@@ -106,17 +109,69 @@ class FacultyDirectory:
                     out.append(rid)
         return out
 
+    def _named(self, text: str) -> list[tuple[str, str]]:
+        """(canonical id, the name as written) for every faculty member named in the text, in order."""
+        by_name = {name: cid for cid, name in self.names.items()}
+        found: list[tuple[int, int, str, str]] = []
+        for name in sorted(by_name, key=len, reverse=True):  # longest first: no partial overlaps
+            for m in re.finditer(_TITLE + re.escape(name) + r"\b", text):
+                if not any(s <= m.start() < e for s, e, _, _ in found):
+                    found.append((m.start(), m.end(), by_name[name], m.group(0)))
+        found.sort()
+        return [(cid, written) for _, _, cid, written in found]
+
     def clarification_options(self, turn: dict) -> list[str]:
         if turn.get("outcome") != "clarification" or turn.get("options"):
             return list(turn.get("options") or [])
-        answer = turn.get("answer") or ""
-        found: list[tuple[int, int, str]] = []
-        for name in sorted(self.names.values(), key=len, reverse=True):  # longest first: no partial overlaps
-            for m in re.finditer(_TITLE + re.escape(name) + r"\b", answer):
-                if not any(s <= m.start() < e for s, e, _ in found):
-                    found.append((m.start(), m.end(), m.group(0)))
-        found.sort()
-        return [text for _, _, text in found] if len(found) >= 2 else []
+        found = self._named(turn.get("answer") or "")
+        return [written for _, written in found] if len(found) >= 2 else []
+
+    def people_in_answer(self, turn: dict) -> list[str]:
+        """Canonical ids of the faculty an answer named ("DSA is taught by Dr A, Dr B ..."), in order, once each."""
+        if turn.get("outcome") not in ("answered", "clarification"):
+            return []
+        return list(dict.fromkeys(cid for cid, _ in self._named(turn.get("answer") or "")))
+
+    def which_person(self, turn: dict, last_people: list[str]) -> tuple[str, list[str]] | None:
+        """"What other subjects does she teach?" right after an answer naming several faculty: voice-memory can't tell
+        who "she" is and gives up. Ask which one instead, each button the question with the name filled in. "she/her"
+        keeps the women among them, "he/him/his" the men (the faculty sheet's Gender column). None when the question has
+        no unresolved pronoun or the last answer named fewer than two people."""
+        if turn.get("outcome") == "answered" and not turn.get("escalate"):
+            return None
+        asked = turn.get("question") or turn.get("transcript") or ""
+        m = _PRONOUN.search(asked)
+        if m is None or len(last_people) < 2:  # one person named: voice-memory resolves "she" itself
+            return None
+        word = m.group(1).casefold()
+        want = "female" if word in ("she", "her", "hers", "herself") else "male" if word in ("he", "him", "his", "himself") else None
+        people = [cid for cid in last_people if want is None or self.gender.get(cid) in (want, None)]
+        if not people:
+            return None
+        options = [_fill(asked, m, self.display.get(cid, self.names[cid])) for cid in people]
+        names = [self.display.get(cid, self.names[cid]) for cid in people]
+        if len(people) == 1:
+            return f"Do you mean {names[0]}?", options
+        listed = ", ".join(names[:-1]) + " or " + names[-1]
+        return f"Which one do you mean: {listed}?", options
+
+
+_PRONOUN = re.compile(r"\b(she|he|her|him|his|hers|herself|himself|they|them|their)\b", re.IGNORECASE)
+# after "her" these words mean "her" is the object ("can I meet her now"), not "her office"
+_NOT_A_NOUN = {"now", "today", "tomorrow", "please", "in", "at", "on", "about", "for", "to", "the", "a", "an", "and",
+               "or", "if", "when", "where", "there", "here", "again", "also", "too", "teach", "teaches"}
+
+
+def _fill(question: str, m: re.Match, name: str) -> str:
+    """The question with the pronoun replaced by the name: 'does she teach' -> 'does Dr X teach',
+    'her office' -> "Dr X's office", 'meet her' -> 'meet Dr X'."""
+    word = m.group(1).casefold()
+    after = question[m.end():].split()
+    nxt = re.sub(r"\W", "", after[0]).casefold() if after else ""
+    possessive = word in ("his", "their", "hers") or (word == "her" and nxt and nxt not in _NOT_A_NOUN)
+    text = question[:m.start()] + (f"{name}'s" if possessive and word != "hers" else name) + question[m.end():]
+    text = text.strip()
+    return text[0].upper() + text[1:] if text else text
 
 
 def _hm(value: str) -> str:

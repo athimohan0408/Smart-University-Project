@@ -18,7 +18,7 @@ kiosk:
   # mouse and keyboard only. Tune on the real kiosk: the numbers depend on the camera and where it points.
   wake:
     enabled: true
-    camera: true
+    camera: false               # off at Varshitha's request (2026-12-08): wake by touch, mouse or keyboard only
     sample_ms: 250
     motion_threshold: 0.04      # share of the picture that changed between two samples (0-1)
     min_face_ratio: 0.14        # face width / picture width, when the browser can detect faces: bigger = closer

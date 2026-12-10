@@ -101,6 +101,14 @@ def test_composer_answers_are_short_spoken_and_cite_retrieved_facts(compose, que
     assert not re.search(r"[*#`\[\]]|^\s*-", draft.answer)  # no markdown
 
 
+def test_who_teaches_a_subject_names_every_teacher(compose):
+    draft, _ = compose("which faculty is teaching DSA", Intent.FIND_BY_SUBJECT)
+    assert "other" not in draft.answer, draft.answer  # never "Dr A, Dr B, Dr C and 2 others"
+    for name in ("Dr Binayak Dutta", "Dr Sridevi R", "Dr Kavitha R", "Dr Smera C", "Dr Vijay Arputharaj J"):
+        assert name in draft.answer
+    assert "taught by 5 faculty:" in draft.answer
+
+
 def test_ambiguous_name_asks_which_one(compose):
     draft, _ = compose("where is George", Intent.FIND_PERSON)
     assert draft.needs_clarification and len(draft.clarification_options) == 2

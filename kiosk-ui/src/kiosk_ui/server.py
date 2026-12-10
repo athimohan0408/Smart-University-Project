@@ -8,7 +8,8 @@ Run: ``python -m kiosk_ui`` (api.host:api.port, default 127.0.0.1:8002), with vo
                              start there unless the visitor says otherwise, and "Where am I?" answers from it.
 - ``POST /api/turn/audio``   multipart ``session_id`` + ``audio`` (16-bit PCM WAV) [+ ``at``] -> same as /api/turn
 - ``GET  /api/position``     ``?at=facility:lift-north`` -> where that is, in words, and what is close by
-- ``POST /api/receptionist`` ``{"session_id"}``: the "Talk to the receptionist" button
+- ``POST /api/receptionist`` ``{"session_id"}``: the "Talk to the receptionist" button; it also emails the receptionist
+                             set on the admin dashboard (mailer.py), as does a spoken hand-off
 - ``POST /api/session/reset`` ``{"session_id"}``: a new visitor
 - ``GET  /api/map?from=``    floor map for drawing   ``GET /api/route/{place_id}?from=``  one route
 - ``GET  /api/nearest/{what}?from=``  route to the nearest lift / stairs / washroom / water
@@ -16,7 +17,9 @@ Run: ``python -m kiosk_ui`` (api.host:api.port, default 127.0.0.1:8002), with vo
 - ``POST /api/feedback``     ``{"session_id", "turn_id", "helpful"}``: thumbs up / down under an answer
 - ``GET  /go?from=&to=``     the phone walkthrough (QR stickers at the lifts)   ``GET /qr``  printable stickers
 - ``GET  /admin``            the admin dashboard (API under /api/admin, see admin_api.py)
-- ``GET  /api/announcements``  what the office announces on the kiosk today (``audience``: a class, or null for everyone)
+- ``GET  /faculty``          the faculty dashboard: classrooms through the day, book a free one (same sign-in)
+- ``GET  /api/announcements``  what the office announces on the kiosk today (``audience``: a class, or null for everyone), and who is on leave
+                             (``kind`` "leave", from the faculty status the office or the faculty member set)
 - ``GET  /api/analytics?days=7``  dashboard numbers   ``GET /api/health``
 
 ``from`` is where the route starts: ``kiosk`` (the default) or a lift / staircase in the map's ``starts``.
@@ -26,7 +29,6 @@ The browser only ever talks to this server, so voice-memory needs no CORS and ca
 
 from __future__ import annotations
 
-import base64
 import re
 import socket
 import time
@@ -44,13 +46,14 @@ from pydantic import BaseModel, Field
 from kiosk_ui.admin_api import create_admin_router
 from kiosk_ui.admin_store import AdminStore
 from kiosk_ui.analytics import Dashboard, load_and_compute
-from kiosk_ui.config import Settings, get_settings
+from kiosk_ui.config import MODULE_ROOT, Settings, get_settings
 from kiosk_ui.directory import FacultyDirectory
 from kiosk_ui.eventlog import EventLog
 from kiosk_ui.greeting import Greeting, Voice
 from kiosk_ui.navigation import NEAREST, FloorMap, Position, Route
 from kiosk_ui.places import PlaceBook, PlaceCard, PlaceSummary
 from kiosk_ui.free_rooms import RoomBook, asks_free_room
+from kiosk_ui.mailer import Mailer
 from kiosk_ui.notices import announcements_answer, asks_announcements, asks_lost_found, floor_classes, lost_found_answer
 from kiosk_ui.students import StudentBook
 
@@ -124,10 +127,11 @@ class TurnOut(BaseModel):
 
 
 def create_app(settings: Settings | None = None, *, transport: httpx.BaseTransport | None = None,
-               rag_transport: httpx.BaseTransport | None = None) -> FastAPI:
+               rag_transport: httpx.BaseTransport | None = None, mailer: Mailer | None = None) -> FastAPI:
     settings = settings or get_settings()
     fmap = FloorMap.load(settings.map.file)
     store = AdminStore(settings.admin.data_dir)
+    mailer = mailer or Mailer(MODULE_ROOT / ".env", settings.admin.data_dir / "mail.jsonl")
     info_file = settings.map.places_info or settings.map.file.parent / "places_info.yaml"
     # the faculty sheet and place cards, replaced when the office publishes a new timetable
     students_file = settings.map.students or settings.map.file.parent / "students.yaml"
@@ -144,6 +148,52 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
     greeting = Greeting(settings.kiosk.greeting)
     voice = Voice(settings.kiosk.speak)
     state: dict[str, httpx.Client] = {}
+    last_people: dict[str, list[str]] = {}  # session -> the faculty the last answer named, for "what does she teach?"
+    history: dict[str, list[tuple[str, str]]] = {}  # session -> its last questions and answers, for the receptionist
+    emailed: dict[str, float] = {}  # session -> when the receptionist was last emailed about it (no double mails)
+
+    def remember(session_id: str, turn: dict) -> None:
+        if str(turn.get("outcome", "")).startswith("task") or turn.get("outcome") in ("handoff", "social", "no_speech"):
+            return  # names, messages and contacts the visitor dictated are never passed on
+        q = (turn.get("transcript") or turn.get("question") or "").strip()
+        if q:
+            history.setdefault(session_id, []).append((q, (turn.get("answer") or "").strip()))
+            history[session_id] = history[session_id][-5:]
+        while len(history) > 500:
+            history.pop(next(iter(history)))
+
+    def ticket_id(t) -> str | None:  # voice-memory's Ticket: {"ticket_id": ...}
+        if isinstance(t, dict):
+            return t.get("ticket_id") or t.get("id")
+        return t if isinstance(t, str) else None
+
+    def notify_receptionist(session_id: str, ticket: str | None = None) -> str | None:
+        """Email the receptionist set on the admin dashboard that a visitor at this kiosk wants them; returns their
+        name, or None when no receptionist is set. Sent in the background: the visitor never waits for it."""
+        contact = store.state.receptionist
+        if contact is None:
+            return None
+        if time.time() - emailed.get(session_id, 0) < 120:  # the button pressed twice: one email is enough
+            return contact.name
+        emailed[session_id] = time.time()
+        now = datetime.now()
+        lines = ["A visitor at the 8th floor kiosk (Central Block) has asked for the receptionist.", "",
+                 f"When: {now:%a %d %b %Y, %I:%M %p}".replace(" 0", " "), f"Kiosk: {settings.kiosk.id}"]
+        if ticket:
+            lines.append(f"Ticket: {ticket}")
+        asked = history.get(session_id, [])
+        if asked:
+            lines += ["", "What they asked the kiosk:"]
+            for i, (q, a) in enumerate(asked, 1):
+                lines += [f"{i}. {q}"] + ([f"   Kiosk answered: {a}"] if a else [])
+        else:
+            lines += ["", "They asked for you before asking the kiosk anything."]
+        lines += ["", "Please go to the kiosk, or call the visitor over to the desk.", "",
+                  "-- Sent automatically by the 8th Floor AI Receptionist. Replies to this email are not read."]
+        mailer.send_later(contact.name, contact.email, "A visitor at the 8th floor kiosk needs help",
+                          "\n".join(line for line in lines if line is not None), "receptionist_call")
+        log.append("receptionist_emailed", session_id)
+        return contact.name
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -208,11 +258,12 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
             if (c := store.closure_now(r.place_id, now.date())) is not None:
                 until = f" until {c.until:%a %d %b}".replace(" 0", " ") if c.until else ""
                 out.append(f"{r.destination or r.label} is closed{until}: {c.reason}.")
+            for b in kb.book.booked_today(r.place_id, now):  # a faculty booking (Faculty page)
+                out.append(f"{r.destination or r.label} is booked. {b}.")
         return list(dict.fromkeys(out))
 
     def say(turn: dict, text: str, **fields) -> bool:
-        wav = voice.wav(text)
-        turn.update(answer=text, speech=text, audio_wav_base64=base64.b64encode(wav).decode() if wav else None,
+        turn.update(answer=text, speech=text, audio_wav_base64=None,  # the screen fetches the voice: /api/speak
                     escalate=False, escalate_reason=None, ticket=None, kb_escalate_reason="not_in_kb",
                     **{"outcome": "answered", "options": [], "room_ids": [], "answered_by": "kiosk_floor_map", **fields})
         return True
@@ -278,8 +329,7 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
             name = f"Room {number_shown}, the {what}," if what else f"Room {number_shown}"
             where = (fmap.whereabouts(place.id) or "").replace(" · ", ", ")
             text = f"{name} is here on the 8th floor, {where}. I've shown you the way on the map."
-            wav = voice.wav(text)
-            turn.update(answer=text, speech=text, audio_wav_base64=base64.b64encode(wav).decode() if wav else None,
+            turn.update(answer=text, speech=text, audio_wav_base64=None,
                         outcome="answered", escalate=False, escalate_reason=None, options=[], ticket=None,
                         room_ids=[place.id], answered_by="kiosk_floor_map", kb_escalate_reason="not_in_kb")
             return True
@@ -297,7 +347,8 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
         if turn.get("parts") or str(turn.get("outcome", "")).startswith("task"):
             return False
         asked = turn.get("transcript") or turn.get("question") or ""
-        found = kb.students.answer(asked, datetime.now(), list(kb.directory.names.values()), room_name)
+        found = kb.students.answer(asked, datetime.now(), list(kb.directory.names.values()), room_name,
+                                   absent=lambda reg, day: store.absent_on(reg, day) is not None)
         if found is None:
             return False
         return say(turn, found.text, outcome=found.outcome, options=found.options, entities=[],
@@ -319,7 +370,8 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
 
         found = kb.rooms.answer(asked, datetime.now(), lambda r: room_name(r.number), distance,
                                 lambda r: store.closure_now(r.id, date.today()),
-                                lambda r, day, hhmm: store.opening_at(r.number, day, hhmm))
+                                lambda r, day, hhmm: store.opening_at(r.number, day, hhmm),
+                                lambda r, day: store.bookings_on(r.number, day))
         if found is None:
             return False
         return say(turn, found.text, entities=[], intent="find_room",
@@ -342,6 +394,17 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
             return say(turn, text, entities=[], answered_by="kiosk_announcements")
         return False
 
+    def answer_which_person(turn: dict, session_id: str) -> bool:
+        """"What other subjects does she teach?" after "DSA is taught by Dr A, Dr B, Dr C ...": voice-memory can't tell
+        who "she" is. Ask which one, with a button per person (the question with their name filled in)."""
+        if turn.get("parts") or str(turn.get("outcome", "")).startswith("task"):
+            return False
+        found = kb.directory.which_person(turn, last_people.get(session_id, []))
+        if found is None:
+            return False
+        text, options = found
+        return say(turn, text, outcome="clarification", options=options, answered_by="kiosk_which_person")
+
     def answer_from_position(turn: dict, origin_id: str | None) -> Position | None:
         """"Where am I?": say where the kiosk (or the place they told us they are at) is, from the map. Never a guess:
         the position is the kiosk's own, or the one the visitor named."""
@@ -354,8 +417,7 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
             text += " Tell me where you would like to go and I will show you the way from here."
         else:
             text += " Tell me where you would like to go and I will show you the way from there."
-        wav = voice.wav(text)
-        turn.update(answer=text, speech=text, audio_wav_base64=base64.b64encode(wav).decode() if wav else None,
+        turn.update(answer=text, speech=text, audio_wav_base64=None,
                     outcome="answered", escalate=False, escalate_reason=None, options=[], ticket=None, room_ids=[],
                     answered_by="kiosk_position")
         return position
@@ -381,9 +443,16 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
         position = answer_from_position(turn, origin_id)
         if (position is None and not answer_notices(turn) and not answer_free_room(turn, origin_id)
                 and not answer_student(turn)
-                and not answer_from_map(turn, origin_id)):
+                and not answer_from_map(turn, origin_id) and not answer_which_person(turn, session_id)):
             turn["options"] = kb.directory.clarification_options(turn)
             turn["room_ids"] = list(dict.fromkeys([*(turn.get("room_ids") or []), *kb.directory.rooms_in_answer(turn)]))
+        if turn.get("outcome") == "handoff":  # "yes, call the receptionist": email them, as the button does
+            notify_receptionist(session_id, ticket_id(turn.get("ticket")))
+        remember(session_id, turn)
+        if people := kb.directory.people_in_answer(turn):  # remembered for a "she" / "he" in the next question
+            last_people[session_id] = people
+            while len(last_people) > 500:  # visitors come and go: keep the most recent sessions only
+                last_people.pop(next(iter(last_people)))
         routes, off_map = [], []
         for rid in turn["room_ids"]:
             if (r := fmap.route(rid, origin_id)) is not None:
@@ -426,12 +495,30 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
     def admin_page() -> HTMLResponse:
         return page("admin.html")
 
+    @app.get("/faculty", include_in_schema=False)
+    def faculty_page() -> HTMLResponse:
+        return page("faculty.html")
+
     @app.get("/api/announcements")
     def announcements() -> list[dict]:
-        return [{"id": a.id, "text": a.text, "audience": a.audience} for a in store.announcements_now(date.today())]
+        now = datetime.now()
+        out = [{"id": a.id, "text": a.text, "audience": a.audience, "created_at": a.created_at, "kind": "announcement"}
+               for a in store.announcements_now(now.date())]
+        for cid, s in store.leave_now(now):  # the reason (the status note) is not shown: it may be personal
+            if cid not in kb.directory.display:
+                continue
+            if s.until.date() != now.date():
+                when = "until " + s.until.strftime("%a %d %b").replace(" 0", " ")
+            elif (s.until.hour, s.until.minute) == (23, 59):
+                when = "today"
+            else:
+                when = "until " + s.until.strftime("%I:%M %p").lstrip("0").replace(":00", "").lower() + " today"
+            out.append({"id": f"leave:{cid}:{s.until:%Y%m%d%H%M}", "audience": None, "created_at": s.set_at,
+                        "kind": "leave", "text": f"{kb.directory.display[cid]} is on leave {when}."})
+        return out
 
     app.include_router(create_admin_router(store=store, settings=settings, kb=kb, fmap=fmap,
-                                           refresh_kiosk=refresh_kb, rag_transport=rag_transport))
+                                           refresh_kiosk=refresh_kb, rag_transport=rag_transport, mailer=mailer))
 
     @app.get("/api/config")
     def config() -> dict:
@@ -468,7 +555,9 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
 
     @app.post("/api/turn", response_model=TurnOut)
     def turn(body: TurnIn) -> TurnOut:
-        payload = {"session_id": body.session_id, "text": body.text, "speak": settings.kiosk.speak}
+        # speak: False. The text comes back without waiting for the voice (seconds per sentence on this PC); the
+        # screen then fetches the voice sentence by sentence from /api/speak, so it starts after the first one.
+        payload = {"session_id": body.session_id, "text": body.text, "speak": False}
         return finish_turn(body.session_id, lambda: http().post("/turn", json=payload), body.text, body.chosen_option,
                            body.at)
 
@@ -477,7 +566,7 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
                          at: str | None = Form(None)) -> TurnOut:
         data = await audio.read()
         files = {"audio": ("speech.wav", data, "audio/wav")}
-        form = {"session_id": session_id, "speak": str(settings.kiosk.speak).lower()}
+        form = {"session_id": session_id, "speak": "false"}  # the voice comes from /api/speak, as for /api/turn
         return finish_turn(session_id, lambda: http().post("/turn/audio", data=form, files=files), None, False, at)
 
     @app.post("/api/receptionist")
@@ -486,15 +575,23 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
         try:
             response = http().post("/receptionist", json={"session_id": body.session_id})
             response.raise_for_status()
-            return response.json()
+            out = response.json()
         except (httpx.HTTPError, ValueError) as exc:
             log.append("error", body.session_id, where="voice-memory /receptionist", detail=type(exc).__name__)
-            return {"status": "kiosk_upstream_error",
-                    "message": "Please walk over to the receptionist at the desk; they will help you."}
+            out = {"status": "kiosk_upstream_error",
+                   "message": "Please walk over to the receptionist at the desk; they will help you."}
+        name = notify_receptionist(body.session_id, ticket_id(out))
+        if name:
+            out["message"] = (f"I've sent a message to {name}, the receptionist, who will come to help you. "
+                              "Please wait here, or walk over to the desk.")
+            out["notified"] = name
+        return out
 
     @app.post("/api/session/reset")
     def reset(body: SessionIn) -> dict:
         log.append("session_reset", body.session_id)
+        last_people.pop(body.session_id, None)
+        history.pop(body.session_id, None)
         try:
             http().post("/session/reset", json={"session_id": body.session_id}).raise_for_status()
         except httpx.HTTPError:

@@ -13,7 +13,9 @@ A room counts as **in use** whenever a class that may be in it has a session, wh
 - a room the office closed (admin dashboard) is never free;
 - a room the office opened for use (admin dashboard: a class cancelled, a room kept for a group) is free while it is
   open, even when the timetable has a class in it. An opening is for anyone, students or teachers: a student (or a
-  visitor, by default) is offered only openings for anyone or for students, a teacher those for anyone or teachers.
+  visitor, by default) is offered only openings for anyone or for students, a teacher those for anyone or teachers;
+- a room a faculty member booked on the faculty dashboard is busy while booked, and a room is free only until its
+  next booking.
 Classes taught by staff who aren't on the faculty sheet don't appear in the timetable, so every answer says to check at
 the door. Outside class hours nothing is claimed.
 """
@@ -137,6 +139,18 @@ class RoomBook:
             return []  # a class whose classroom isn't on this floor
         return home + ([r for r in self.rooms if r.lab] if s.lab else [])
 
+    def day_sessions(self, room: Room, day: str) -> list[tuple[str, str, str]]:
+        """(start, end, who) of the timetabled classes in a room that weekday, merged when back to back with the same
+        class: the faculty dashboard's timeline."""
+        out: list[tuple[str, str, str]] = []
+        for s in sorted((s for s in self.sessions if s.day == day and room in self.rooms_of(s)), key=lambda s: s.start):
+            who = f"{s.label} {s.code}".strip()
+            if out and out[-1][2] == who and out[-1][1] >= s.start:
+                out[-1] = (out[-1][0], max(out[-1][1], s.end), who)
+            else:
+                out.append((s.start, s.end, who))
+        return out
+
     def using(self, room: Room, day: str, hhmm: str) -> list[Session]:
         return [s for s in self.sessions if s.day == day and s.start <= hhmm < s.end and room in self.rooms_of(s)]
 
@@ -155,8 +169,10 @@ class RoomBook:
     # ---- the answer ------------------------------------------------------------------------------------------
 
     def answer(self, question: str, now: datetime, room_name=lambda r: f"room {r.number}",
-               distance=lambda r: 0.0, closed=lambda r: None, opened=lambda r, day, hhmm: None) -> Answer | None:
-        """closed(room) -> the office's closure or None; opened(room, date, 'HH:MM') -> the office's opening or None."""
+               distance=lambda r: 0.0, closed=lambda r: None, opened=lambda r, day, hhmm: None,
+               booked=lambda r, day: []) -> Answer | None:
+        """closed(room) -> the office's closure or None; opened(room, date, 'HH:MM') -> the office's opening or None;
+        booked(room, date) -> the faculty bookings that day (start, end, by_name, purpose)."""
         if not self.rooms:
             return None
         on, hhmm, when = _when(question, now)
@@ -166,6 +182,12 @@ class RoomBook:
         def opening(r):
             o = opened(r, on, hhmm)
             return o if o is not None and o.audience in ("anyone", asker) else None
+
+        def booking_now(r):
+            return next((b for b in booked(r, on) if b.start <= hhmm < b.end), None)
+
+        def until_booked(r, until: str) -> str:  # free only until the room's next booking
+            return min([until, *(b.start for b in booked(r, on) if b.start > hhmm)])
 
         others = [(r, o) for r in self.rooms if closed(r) is None and (o := opened(r, on, hhmm)) is not None
                   and o.audience not in ("anyone", asker)]  # opened, but for the other group
@@ -188,19 +210,31 @@ class RoomBook:
         if not asked and re.search(r"\blab\b", question, re.IGNORECASE) and not re.search(r"\b(free|empty)\s+(class|room)", question, re.IGNORECASE):
             asked = [r for r in self.rooms if r.lab]
         if asked:
-            return self._one(asked[0], day, hhmm, when, room_name, closed, opened(asked[0], on, hhmm), asker)
+            r = asked[0]
+            if closed(r) is None and (b := booking_now(r)) is not None:
+                why = f" ({b.purpose})" if b.purpose else ""
+                return Answer(f"No, {b.by_name} has booked {room_name(r)} {when}, until {_spoken(b.end)}{why}. Ask me for "
+                              "a free classroom and I'll find another.", room_id=r.id)
+            found = self._one(r, day, hhmm, when, room_name, closed, opened(r, on, hhmm), asker)
+            nxt = until_booked(r, DAY_END)
+            if found.text.startswith("Yes") and nxt < DAY_END:
+                found.text = found.text.replace(" " + CHECK, "") + (f" Note: it is booked from {_spoken(nxt)}. " + CHECK)
+            return found
         if numbers := _ROOM_NO.findall(question):  # a room that isn't a classroom (a cabin, the placement office)
             known = ", ".join(r.number for r in self.rooms)
             return Answer(f"Room {numbers[0]} isn't a classroom, so I can't tell from the timetable. "
                           f"I can check the classrooms and the lab: {known}.")
-        free = [r for r in self.rooms if closed(r) is None and (opening(r) or not self.using(r, day, hhmm))]
+        free = [r for r in self.rooms if closed(r) is None and booking_now(r) is None
+                and (opening(r) or not self.using(r, day, hhmm))]
         also = "".join(f" The department office has also opened {room_name(r)} for {o.audience} until "
                        f"{_spoken(o.end)}." for r, o in others)
         if not free:
             open_rooms = [r for r in self.rooms if closed(r) is None]
             some_closed = len(open_rooms) < len(self.rooms)
+            some_booked = any(booking_now(r) for r in open_rooms)
             head = (f"By the timetable, every classroom on this floor has a class {when}"
-                    + (" or is closed" if some_closed else "") + ".")
+                    + (" or is closed" if some_closed else "") + (" or is booked by a faculty member" if some_booked else "")
+                    + ".")
             if not open_rooms:
                 return Answer(head + also + " Please ask at the desk.")
             soonest = min(open_rooms, key=lambda r: (self.busy_until(r, day, hhmm), distance(r)))
@@ -213,12 +247,12 @@ class RoomBook:
         parts = []
         for r in free:
             if (o := opening(r)) is not None:  # the office's word, said as such
-                until = o.end if self.using(r, day, hhmm) else max(o.end, self.free_until(r, day, hhmm))
+                until = until_booked(r, o.end if self.using(r, day, hhmm) else max(o.end, self.free_until(r, day, hhmm)))
                 note = f" ({o.note})" if o.note else ""
                 parts.append(f"{room_name(r)} is open until {_spoken(until)}: the department office has made it "
                              f"available{'' if o.audience == 'anyone' else ' for ' + o.audience}{note}")
             else:
-                groups.setdefault(self.free_until(r, day, hhmm), []).append(r)
+                groups.setdefault(until_booked(r, self.free_until(r, day, hhmm)), []).append(r)
         for until, rooms in groups.items():
             names = [room_name(r) for r in rooms]
             names = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
