@@ -118,6 +118,7 @@ async function greetVisitor(withVoice) {
 // From the welcome to the conversation: the first question, spoken or typed, brings it in.
 function enterChat() {
   if (!onIntro()) return;
+  clearPopUps();
   state.introToken++;
   stopSpeaking();
   $("tap-start").hidden = true;
@@ -725,14 +726,15 @@ function meterVoice(on) {
 }
 
 function stopSpeaking() {
+  state.answerRun = null;  // an answer being spoken sentence by sentence stops too
   state.speaking?.cancel();
   state.speaking = null;
 }
 
 // Say something: a WAV (voice-memory's Piper voice), measured so the orb moves with it, or the browser's own
 // voice. onWord(fraction 0..1) lets a caption follow along. Resolves when finished (or stopped).
-function speak({ src, text, onWord }) {
-  stopSpeaking();
+function speak({ src, text, onWord, nextPart = false }) {
+  if (nextPart) { state.speaking?.cancel(); state.speaking = null; } else stopSpeaking();
   if (!state.config?.speak || (!src && !text)) return Promise.resolve(false);
   return new Promise((resolve) => {
     let done = false, raf = 0, timer = 0;
@@ -793,8 +795,57 @@ function speak({ src, text, onWord }) {
 // An answer from voice-memory: its WAV when it sent one, otherwise the browser reads the text.
 function playAudio(b64, text, after = "idle", onWord) {
   if (!state.config?.speak) { onWord?.(1); Stage.mood(after); return; }
-  const src = b64 ? `data:audio/wav;base64,${b64}` : null;
-  speak({ src, text, onWord }).then(() => { if (Stage.mode === "idle") Stage.mood(after); });
+  const done = b64 ? speak({ src: `data:audio/wav;base64,${b64}`, text, onWord }) : speakInParts(text, onWord);
+  done.then(() => { if (Stage.mode === "idle") Stage.mood(after); });
+}
+
+// The answer arrives as text, at once; its voice is made here sentence by sentence (/api/speak), the next one while
+// the current one plays, so the voice starts after the first sentence instead of after the whole answer.
+function voiceParts(text) {
+  const parts = [];
+  for (const sentence of String(text || "").split(/(?<=[.!?])\s+/)) {
+    let rest = sentence.trim();
+    while (rest.length > 280) {  // /api/speak takes 300 characters: a long list is cut at a comma
+      const cut = rest.lastIndexOf(", ", 280);
+      const at = cut > 80 ? cut + 1 : 280;
+      parts.push(rest.slice(0, at).trim());
+      rest = rest.slice(at).trim();
+    }
+    if (!rest) continue;
+    if (parts.length && parts[parts.length - 1].length < 40 && parts[parts.length - 1].length + rest.length < 280) {
+      parts[parts.length - 1] += " " + rest;  // "Yes." on its own is not worth a trip
+    } else parts.push(rest);
+  }
+  return parts;
+}
+
+async function speakInParts(text, onWord) {
+  stopSpeaking();
+  const parts = voiceParts(text);
+  if (!parts.length) { onWord?.(1); return false; }
+  const run = {};
+  state.answerRun = run;
+  const total = parts.reduce((n, p) => n + p.length, 0);
+  const fetchVoice = (part) => fetch(`/api/speak?text=${encodeURIComponent(part)}`)
+    .then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+  let next = fetchVoice(parts[0]), said = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const wav = await next;
+    if (state.answerRun !== run) return false;  // stopped, or a new answer began
+    next = i + 1 < parts.length ? fetchVoice(parts[i + 1]) : null;
+    const share = (len) => (f) => onWord?.(Math.min(1, (said + f * len) / total));
+    if (!wav) {  // no kiosk voice: the browser's own voice says the rest
+      const rest = parts.slice(i).join(" ");
+      return speak({ text: rest, onWord: share(rest.length), nextPart: true });
+    }
+    const url = URL.createObjectURL(wav);
+    const ok = await speak({ src: url, text: parts[i], onWord: share(parts[i].length), nextPart: true });
+    URL.revokeObjectURL(url);
+    if (!ok || state.answerRun !== run) return false;
+    said += parts[i].length;
+  }
+  onWord?.(1);
+  return true;
 }
 
 // ---------- greeting ----------
@@ -978,6 +1029,7 @@ function newVisitor({ spoken = false } = {}) {
   showDetails({}, [], []);
   closeWayfinder();
   showIntro({ withVoice: spoken }); // an idle reset greets silently: the visitor has walked away
+  replayNotices({ force: true });  // for whoever comes next
 }
 
 function touch() {
@@ -988,12 +1040,115 @@ function touch() {
 }
 
 // ---------- the office's announcements (admin dashboard) ----------
+// A new one first pops up big on the welcome screen, then flies up into the notice bar, where it stays in the
+// rotation. While a visitor is talking it waits for the welcome screen. Announcements already popped up (remembered in
+// this browser) don't pop up again after a reload. In a browser that never showed the kiosk, only the ones made in the
+// last half hour pop up; older ones just go to the bar.
+const SEEN_NOTICES = "kiosk.seenNotices";
+const FRESH_MS = 30 * 60 * 1000;
+const noticeLabel = (a) => (a.audience ? `${a.audience}: ${a.text}` : a.text);
+
 async function loadNotices() {
   let list = [];
   try { list = await api("/api/announcements"); } catch { /* keep the last ones */ return; }
-  state.notices = list.map((a) => (a.audience ? `${a.audience}: ${a.text}` : a.text));
-  state.noticeIndex = 0;
-  showNotice();
+  list.sort((x, y) => Date.parse(y.created_at || 0) - Date.parse(x.created_at || 0));  // the latest first in the bar
+  let seen = null;
+  try { seen = JSON.parse(localStorage.getItem(SEEN_NOTICES)); } catch { /* none yet */ }
+  const fresh = (a) => Date.now() - Date.parse(a.created_at || 0) < FRESH_MS;
+  seen = new Set(Array.isArray(seen) ? seen : list.filter((a) => !fresh(a)).map((a) => a.id));
+  state.popQueue = (state.popQueue || []).filter((q) => list.some((a) => a.id === q.id));  // removed meanwhile: drop
+  for (const a of list) {
+    if (!seen.has(a.id)) { seen.add(a.id); state.popQueue.push(a); }
+  }
+  try { localStorage.setItem(SEEN_NOTICES, JSON.stringify(list.map((a) => a.id).filter((id) => seen.has(id)))); } catch { /* private mode */ }
+  state.noticeList = list;
+  // a new one joins the bar after its pop-up; one popping up again for a new visitor stays in the bar meanwhile
+  const waiting = new Set([...state.popQueue.filter((a) => !a.replay).map((a) => a.id),
+    state.popping && !state.popping.replay ? state.popping.id : null]);
+  const shown = list.filter((a) => !waiting.has(a.id)).map(noticeLabel);
+  if (state.popping && !state.popping.replay) shown.push(noticeLabel(state.popping));
+  if (shown.join("\n") !== (state.notices || []).join("\n")) {
+    state.notices = shown;
+    state.noticeIndex = 0;
+    showNotice();
+  }
+  popNotice();
+  if (!state.noticesShown) { state.noticesShown = true; replayNotices({ force: true }); }  // the kiosk just started
+}
+
+// A visitor has arrived (the screen woke up, the welcome came back, the page loaded, or every 2 minutes on an idle
+// welcome): every notice in force pops up again, one after another, then settles into the bar. The bar keeps them
+// until the office removes them. At most once a minute.
+function replayNotices({ force = false } = {}) {
+  if (!state.noticeList?.length || state.asleep) return;
+  if (!force && Date.now() - (state.lastReplay || 0) < 60000) return;
+  state.lastReplay = Date.now();
+  const queued = new Set([...(state.popQueue || []).map((a) => a.id), state.popping?.id]);
+  state.popQueue = state.popQueue || [];
+  for (const a of state.noticeList) if (!queued.has(a.id)) state.popQueue.push({ ...a, replay: true });
+  popNotice();
+}
+
+// The visitor started using the kiosk: a notice on screen goes to the bar now, the rest of the replay is dropped.
+function clearPopUps() {
+  state.popQueue = (state.popQueue || []).filter((a) => !a.replay);
+  if (state.popCard) flyToBar(state.popCard, state.popping);
+}
+
+function popNotice() {
+  if (state.popping || !state.popQueue?.length || !onIntro()) return;
+  const a = state.popQueue.shift();
+  state.popping = a;
+  const card = document.createElement("div");
+  card.className = "notice-pop";
+  card.setAttribute("role", "alert");
+  const head = document.createElement("strong");
+  head.textContent = a.kind === "leave" ? "Faculty on leave" : a.replay ? "Notice" : "New notice";
+  const text = document.createElement("p");
+  text.textContent = a.text;
+  card.append(head);
+  if (a.audience) {
+    const who = document.createElement("span");
+    who.className = "notice-pop-for";
+    who.textContent = `For ${a.audience}`;
+    card.append(who);
+  }
+  card.append(text);
+  document.body.append(card);
+  requestAnimationFrame(() => requestAnimationFrame(() => card.classList.add("in")));
+  state.popCard = card;
+  const go = () => flyToBar(card, a);
+  card.addEventListener("click", go, { once: true });
+  state.popTimer = setTimeout(go, a.replay ? 4500 : 7000);  // a reminder is shorter than a brand-new notice
+}
+
+function flyToBar(card, a) {
+  clearTimeout(state.popTimer);
+  if (card.dataset.flying) return;
+  card.dataset.flying = "1";
+  state.notices = [...(state.notices || []).filter((t) => t !== noticeLabel(a)), noticeLabel(a)];
+  state.noticeIndex = state.notices.length - 1;
+  showNotice();  // the bar is visible now, showing this notice: fly the card into it
+  const bar = $("notice-bar").getBoundingClientRect(), box = card.getBoundingClientRect();
+  const dx = bar.left + bar.width / 2 - (box.left + box.width / 2);
+  const dy = bar.top + bar.height / 2 - (box.top + box.height / 2);
+  card.classList.add("flying");
+  card.style.transform = `translate(${dx}px, ${dy}px) scale(${bar.width / box.width}, ${bar.height / box.height})`;
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    card.remove();
+    if (state.popCard === card) state.popCard = null;
+    const b = $("notice-bar");
+    b.classList.remove("flash");
+    void b.offsetWidth;  // restart the flash
+    b.classList.add("flash");
+    state.popping = null;
+    setTimeout(popNotice, 600);  // the next new one, if several arrived
+  };
+  card.addEventListener("transitionend", finish, { once: true });
+  setTimeout(finish, 1200);
 }
 
 function showNotice() {
@@ -1051,6 +1206,7 @@ async function wakeUp() {
   state.lastWake = Date.now();
   const withVoice = !!state.config?.speak && await soundAllowed();
   showIntro({ withVoice }); // the orb flares and the greeting is spoken (or "touch to hear me" if sound is still blocked)
+  replayNotices();
 }
 
 function startWake() {
@@ -1061,7 +1217,7 @@ function startWake() {
   }
   Wake.start(cfg, {
     approach: wakeUp,
-    wake: () => setAsleep(false),
+    wake: () => { setAsleep(false); if (onIntro() && !state.talked) replayNotices(); },  // someone came up
     sleep: () => { if (onIntro() && !state.talked) setAsleep(true); },
     status: (mode, text) => {
       const badge = $("wake");
@@ -1136,8 +1292,9 @@ async function start() {
     if (e.key === "Escape") { closePanorama(); closePhoto(); closeNav(); window.closeExplore?.(); }
   });
   checkHealth(); setInterval(checkHealth, 30000);
-  loadNotices(); setInterval(loadNotices, 60000);
+  loadNotices(); setInterval(loadNotices, 15000);  // a new announcement pops up within 15 s
   setInterval(() => { if (state.notices?.length > 1) { state.noticeIndex++; showNotice(); } }, 8000);
+  setInterval(() => { if (onIntro() && !state.talked) replayNotices(); }, 120000);  // for someone walking up
 
   try { state.greeting = await api("/api/greeting"); }
   catch { state.greeting = { text: "Hello, and welcome to the eighth floor of Central Block! I'm your AI receptionist. "

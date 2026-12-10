@@ -110,10 +110,10 @@ $("signout").addEventListener("click", async () => { await call("/logout", { met
 
 // ---------- tabs ----------
 const LOADERS = { timetable: loadTimetable, faculty: loadFaculty, announce: loadAnnouncements, openings: loadOpenings,
-  lost: loadLost, places: loadPlaces, accounts: loadAccounts, log: loadLog };
+  lost: loadLost, places: loadPlaces, students: () => window.Absences.load(), reception: loadReception, accounts: loadAccounts, log: loadLog };
 
 function show(tab) {
-  if (S.me?.role !== "admin" && !["faculty", "accounts"].includes(tab)) tab = "faculty";
+  if (S.me?.role !== "admin" && !["faculty", "students", "accounts"].includes(tab)) tab = "faculty";
   for (const b of document.querySelectorAll("[data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
   for (const s of document.querySelectorAll(".tab")) s.hidden = s.id !== `tab-${tab}`;
   if (S.me?.role === "admin") history.replaceState(null, "", `#${tab}`);
@@ -293,7 +293,15 @@ $("ann-form").addEventListener("submit", async (e) => {
 const FOR = { anyone: "anyone", students: "students", teachers: "teachers" };
 
 async function loadOpenings() {
-  const [list, classes] = await Promise.all([call("/room-openings"), loadClasses()]);
+  const [list, classes, bookings] = await Promise.all([call("/room-openings"), loadClasses(), call("/room-bookings")]);
+  const order = [...bookings].sort((a, b) => `${a.day}${a.start}`.localeCompare(`${b.day}${b.start}`));
+  $("bk-list").replaceChildren(...(order.length ? order.map((b) => el("li", {},
+    el("p", {}, el("strong", {}, `Room ${b.room}`), ` · ${b.day === localDay() ? "today" : b.day} ${b.start} to ${b.end} · `,
+      el("strong", {}, b.by_name)),
+    b.purpose ? el("p", {}, b.purpose) : null,
+    el("button", { class: "ghost small", type: "button", onclick: async (e) => {
+      if (await act(e.target, () => call(`/room-bookings/${b.id}`, { method: "DELETE" }), "Cancelled: the room is free again.")) loadOpenings();
+    } }, "Cancel"))) : [el("li", { class: "empty" }, "No classrooms booked by faculty.")]));
   fillSelect($("op-room"), classes.rooms.map((r) => [r.number, `${r.number} · ${r.name}`]));
   const form = $("op-form");
   if (!form.elements.day.value) form.elements.day.value = localDay();
@@ -320,6 +328,33 @@ $("op-form").addEventListener("submit", async (e) => {
     $("op-form").elements.note.value = "";
     loadOpenings();
   }
+});
+
+// ---------- the receptionist: who "Call the receptionist" emails ----------
+const MAIL = { sent: ["ok", "sent"], not_sent: ["", "not sent"], failed: ["bad", "failed"] };
+
+async function loadReception() {
+  const r = await call("/receptionist");
+  const form = $("rc-form");
+  if (r.contact && document.activeElement?.form !== form) { form.elements.name.value = r.contact.name; form.elements.email.value = r.contact.email; }
+  $("rc-mail").textContent = r.mail_ready
+    ? "The kiosk's mailbox is set up: emails go out straight away."
+    : "No mailbox to send from yet: emails are kept in the list here. To send them, put the SMTP login in kiosk-ui/.env (see .env.example). No restart is needed.";
+  $("rc-log").replaceChildren(...(r.mail.length ? r.mail.map((m) => {
+    const [cls, word] = MAIL[m.status] || ["", m.status];
+    return el("li", {}, el("p", {}, el("strong", {}, m.subject), ` · to ${m.to_name}`),
+      el("details", {}, el("summary", {}, "What it said"), el("pre", { class: "mail-body" }, m.body)),
+      el("small", {}, el("span", { class: `badge ${cls}` }, word), ` ${when(m.at)}`, m.detail ? ` · ${m.detail}` : ""));
+  }) : [el("li", { class: "empty" }, "No emails yet.")]));
+}
+
+$("rc-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const d = formData($("rc-form"));
+  if (await act(e.submitter, () => call("/receptionist", { method: "PUT", body: d }), "Saved: the kiosk emails this person now.")) loadReception();
+});
+$("rc-test").addEventListener("click", async (e) => {
+  if (await act(e.target, () => call("/receptionist/test", { method: "POST" }), "Test email queued: see the list.")) setTimeout(loadReception, 1500);
 });
 
 // ---------- lost and found ----------

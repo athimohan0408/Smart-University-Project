@@ -64,6 +64,7 @@ class PlaceCard(PlaceSummary):
     where: str | None = None  # "inside the Faculty Staff Room · C816", "on the east side of the floor"
     photo: str | None = None
     closed: str | None = None  # "Closed until Fri 20 Nov: exam in progress" (set by the office)
+    booked: list[str] = []  # today's faculty bookings still to come: "Now, until 10:00: Dr X (extra class)"
     staff: list[Person] = []
 
 
@@ -145,4 +146,17 @@ class PlaceBook:
         return PlaceCard(**base, about=info.about, hours=info.hours, notes=info.notes,
                          class_teacher=info.class_teacher, source=info.source,
                          where=self.fmap.whereabouts(place.id), photo=self.photo(place), closed=closed_text,
-                         staff=staff)
+                         staff=staff, booked=self.booked_today(place.id, now))
+
+    def booked_today(self, place_id: str, now: datetime) -> list[str]:
+        """A classroom's faculty bookings today that haven't ended, as the kiosk says them."""
+        if self.store is None or not place_id.startswith("room:"):
+            return []
+        number, hhmm = place_id.split(":", 1)[1], now.strftime("%H:%M")
+        out = []
+        for b in self.store.state.room_bookings:
+            if b.room.casefold() != number or b.day != now.date() or b.end <= hhmm:
+                continue
+            when = f"Now, until {b.end}" if b.start <= hhmm else f"{b.start} to {b.end}"
+            out.append((b.start, f"{when}: {b.by_name}" + (f" ({b.purpose})" if b.purpose else "")))
+        return [text for _, text in sorted(out)]

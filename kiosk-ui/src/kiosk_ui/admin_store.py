@@ -2,8 +2,10 @@
 
 - ``users.json``: who can sign in. Passwords are stored only as salted PBKDF2-SHA256 hashes.
 - ``state.json``: announcements (for everyone or for one class), faculty status (on leave, in a meeting ...), closed
-  rooms, classrooms the office has opened for use, the lost-and-found list, place info edits, door photos, the class
-  teachers read from the timetable's Rooms sheet, and the timetable versions.
+  rooms, classrooms the office has opened for use, classrooms faculty have booked (faculty dashboard), the
+  lost-and-found list, the receptionist's contact (the "Call the receptionist" email), place info edits, door photos,
+  the class teachers read from the timetable's Rooms sheet, and the timetable versions.
+- ``mail.jsonl``: every email the kiosk sent or tried to send (mailer.py).
 - ``audit.jsonl``: the change log, one line per change: who, when, what.
 
 Roles: ``admin`` (the department office: everything) and ``faculty`` (can set only their own status).
@@ -124,6 +126,48 @@ class TimetableVersion(BaseModel):
     note: str | None = None
 
 
+class Absence(BaseModel):
+    """A student marked absent by a teacher of their class or the office, from one date to another (inclusive)."""
+    id: str
+    reg: str  # register number, as in data/students.yaml
+    start: date
+    end: date
+    note: str | None = Field(default=None, max_length=120)  # for staff only: never said at the kiosk
+    by_user: str
+    by_name: str
+    set_at: str
+
+    def covers(self, day: date) -> bool:
+        return self.start <= day <= self.end
+
+
+class RoomBooking(BaseModel):
+    """A faculty member takes a free classroom for a while (an extra class, a meeting): the faculty dashboard shows it
+    to everyone, and the kiosk no longer offers that room as free then."""
+    id: str
+    room: str  # "812"
+    day: date
+    start: str = Field(pattern=r"^\d\d:\d\d$")
+    end: str = Field(pattern=r"^\d\d:\d\d$")
+    purpose: str | None = Field(default=None, max_length=120)
+    faculty_id: str | None = None  # "faculty:kavitha-r" when a faculty account booked it
+    by_user: str
+    by_name: str  # "Dr Kavitha R", as everyone sees it
+    created_at: str
+
+    def overlaps(self, day: date, start: str, end: str) -> bool:
+        return day == self.day and start < self.end and self.start < end
+
+    def covers(self, day: date, hhmm: str) -> bool:
+        return day == self.day and self.start <= hhmm < self.end
+
+
+class Receptionist(BaseModel):
+    """Who "Call the receptionist" emails."""
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
 class State(BaseModel):
     announcements: list[Announcement] = []
     faculty_status: dict[str, FacultyStatus] = {}
@@ -135,6 +179,9 @@ class State(BaseModel):
     timetable_current: str | None = None
     lost_found: list[LostItem] = []
     room_openings: list[RoomOpening] = []
+    room_bookings: list[RoomBooking] = []
+    receptionist: Receptionist | None = None
+    absences: list[Absence] = []
 
 
 def _now() -> str:
@@ -305,3 +352,15 @@ class AdminStore:
     def opening_at(self, room: str, day: date, hhmm: str) -> RoomOpening | None:
         """The office has made this classroom available at that time."""
         return next((o for o in self.state.room_openings if o.room == room and o.covers(day, hhmm)), None)
+
+    def bookings_on(self, room: str, day: date) -> list[RoomBooking]:
+        """A classroom's faculty bookings that day, earliest first."""
+        return sorted((b for b in self.state.room_bookings if b.room == room and b.day == day), key=lambda b: b.start)
+
+    def absent_on(self, reg: str, day: date) -> Absence | None:
+        return next((a for a in self.state.absences if a.reg == reg and a.covers(day)), None)
+
+    def leave_now(self, now: datetime) -> list[tuple[str, FacultyStatus]]:
+        """(canonical id, status) of every faculty member on leave right now, longest away first."""
+        return sorted(((cid, s) for cid, s in self.state.faculty_status.items() if s.state == "on_leave" and s.active(now)),
+                      key=lambda cs: cs[1].until, reverse=True)

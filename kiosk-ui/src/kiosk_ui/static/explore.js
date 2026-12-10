@@ -42,6 +42,7 @@ async function openPlace(id) {
   add("Class teacher", card.class_teacher);
   add("Hours", card.hours);
   add("Note", card.notes);
+  add("Booked today", (card.booked || []).join(" · "));
   facts.hidden = !facts.children.length;
 
   const staff = $("place-staff");

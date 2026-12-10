@@ -48,3 +48,23 @@
 
 .tip { position: fixed; pointer-events: none; background: var(--ink); color: #fff; padding: 6px 10px; border-radius: var(--r-s);
   font-size: .85rem; z-index: 5; box-shadow: 0 .4rem 1.2rem rgba(15, 31, 28, .25); }
+
+/* the notice bar on the staff pages (notices.js): the kiosk's notices, the latest first */
+.staff-notices { display: flex; gap: 12px; align-items: flex-start; margin: 0 var(--gutter) 16px; padding: 10px 16px;
+  background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: var(--r-m);
+  box-shadow: var(--glass-shadow); font-size: .92rem; }
+.staff-notices-head { color: var(--ink); white-space: nowrap; padding-top: 1px; }
+.staff-notices ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 4.6em; overflow-y: auto; flex: 1; }
+.staff-notice { color: var(--ink); }
+.staff-notice .tag, .staff-pop .tag { display: inline-block; margin-right: 8px; padding: 1px 9px; border-radius: 999px; font-size: .75rem;
+  font-weight: 700; background: rgba(15, 143, 134, .12); color: var(--here); }
+.staff-notice.leave .tag { background: rgba(194, 55, 42, .1); color: var(--bad); }
+.staff-notices.ping { animation: staff-flash 1.2s ease-out; }
+@keyframes staff-flash { from { box-shadow: 0 0 0 .35rem rgba(232, 163, 23, .45); } to { box-shadow: var(--glass-shadow); } }
+.staff-pops { position: fixed; top: 18px; right: 18px; z-index: 20; display: grid; gap: 10px; width: min(380px, calc(100vw - 36px)); }
+.staff-pop { background: #fff; border-top: 4px solid var(--amber); border-radius: var(--r-m); padding: 14px 16px 12px;
+  box-shadow: 0 1rem 2.4rem rgba(15, 31, 28, .22); display: grid; gap: 8px; animation: staff-pop-in .35s ease-out; }
+.staff-pop p { margin: 0; color: var(--ink); font-weight: 600; }
+.staff-pop button { justify-self: end; }
+.staff-pop.leaving { opacity: 0; transform: translateY(-12px); transition: opacity .4s, transform .4s; }
+@keyframes staff-pop-in { from { opacity: 0; transform: translateY(-14px) scale(.97); } }
