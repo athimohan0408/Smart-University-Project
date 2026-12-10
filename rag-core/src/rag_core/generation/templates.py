@@ -848,8 +848,11 @@ class FactComposer:
             if course is not None:
                 teachers = _TAUGHT_BY.search(course.text)
                 if teachers:
-                    names = teachers.group(1).split(", ")
-                    return self._draft(f"{self._subject_label(course)} is taught by {name_list(names, limit)}.", [cid])
+                    # every teacher, never "and 2 others": a visitor asking who teaches a subject needs the whole list
+                    # (a subject has a handful at most, all in this one cited fact)
+                    names = list(dict.fromkeys(teachers.group(1).split(", ")))
+                    count = f"{len(names)} faculty: " if len(names) > limit else ""
+                    return self._draft(f"{self._subject_label(course)} is taught by {count}{and_join(names)}.", [cid])
         topics = linked.get(EntityType.TOPIC, [])
         if topics:
             profiles = [f for f in by_id.values() if f.via == "structured" and f.metadata.get("category") == "faculty_profile"]
