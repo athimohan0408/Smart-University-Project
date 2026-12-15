@@ -1,0 +1,65 @@
+{"id": "hi01", "lang": "hi", "text": "डॉ. निशा वर्गीस का केबिन कहाँ है?", "en": "Where is Dr Nisha Varghese's cabin?", "expect": {"intent": "find_person", "entity": "faculty:nisha-varghese", "keep": ["874"]}}
+{"id": "hi02", "lang": "hi", "text": "डॉ. दीपा वी जोस का ऑफिस कहाँ है?", "en": "Where is Dr Deepa V Jose's office?", "expect": {"intent": "find_person", "entity": "faculty:deepa-v-jose", "keep": ["877"]}}
+{"id": "hi03", "lang": "hi", "text": "कमरा 874 कहाँ है?", "en": "Where is room 874?", "expect": {"intent": "find_room", "entity": "room:874", "keep": ["874"]}}
+{"id": "hi04", "lang": "hi", "text": "क्या डॉ. बिनायक दत्ता शुक्रवार को उपलब्ध हैं?", "en": "Is Dr Binayak Dutta free on Friday?", "expect": {"intent": "person_availability", "entity": "faculty:binayak-dutta"}}
+{"id": "hi05", "lang": "hi", "text": "डॉ. निशा वर्गीस का ईमेल क्या है?", "en": "What is Dr Nisha Varghese's email?", "expect": {"intent": "contact_info", "entity": "faculty:nisha-varghese", "keep": ["nisha.varghese@christuniversity.in"]}}
+{"id": "hi06", "lang": "hi", "text": "डीएसए कौन पढ़ाता है?", "en": "Who teaches DSA?", "expect": {"intent": "find_by_subject", "keep": ["Binayak Dutta"]}}
+{"id": "hi07", "lang": "hi", "text": "मुझे रिसेप्शनिस्ट से बात करनी है।", "en": "I want to talk to the receptionist.", "expect": {"escalate_reason": "user_requested"}}
+{"id": "hi08", "lang": "hi", "text": "नमस्ते", "en": "Hello", "expect": {"intent": "greeting"}}
+{"id": "hi09", "lang": "hi", "text": "धन्यवाद", "en": "Thank you", "expect": {"intent": "smalltalk_or_thanks"}}
+{"id": "hi10", "lang": "hi", "text": "आज मौसम कैसा है?", "en": "What is the weather today?", "expect": {"escalate_reason": "out_of_scope"}}
+{"id": "hi11", "lang": "hi", "text": "क्या डॉ. दीपा वी जोस की सोमवार को कक्षा है?", "en": "Does Dr Deepa V Jose have class on Monday?", "expect": {"intent": "schedule_query", "entity": "faculty:deepa-v-jose"}}
+{"id": "hi12", "lang": "hi", "text": "कमरा 871 में कौन बैठता है?", "en": "Who sits in room 871?", "expect": {"entity": "room:871", "keep": ["871"]}}
+{"id": "hi13", "lang": "hi", "text": "हॉस्टल की फीस कितनी है?", "en": "What are the hostel fees?", "expect": {"intent": "college_info", "keep": ["88,160"]}}
+{"id": "kn01", "lang": "kn", "text": "ಡಾ. ನಿಶಾ ವರ್ಗೀಸ್ ಅವರ ಕ್ಯಾಬಿನ್ ಎಲ್ಲಿದೆ?", "en": "Where is Dr Nisha Varghese's cabin?", "expect": {"intent": "find_person", "entity": "faculty:nisha-varghese", "keep": ["874"]}}
+{"id": "kn02", "lang": "kn", "text": "ಡಾ. ದೀಪಾ ವಿ ಜೋಸ್ ಅವರ ಕಚೇರಿ ಎಲ್ಲಿದೆ?", "en": "Where is Dr Deepa V Jose's office?", "expect": {"intent": "find_person", "entity": "faculty:deepa-v-jose", "keep": ["877"]}}
+{"id": "kn03", "lang": "kn", "text": "ಕೊಠಡಿ 874 ಎಲ್ಲಿದೆ?", "en": "Where is room 874?", "expect": {"intent": "find_room", "entity": "room:874", "keep": ["874"]}}
+{"id": "kn04", "lang": "kn", "text": "ಡಾ. ಬಿನಾಯಕ್ ದತ್ತಾ ಅವರು ಶುಕ್ರವಾರ ಲಭ್ಯವಿದ್ದಾರೆಯೇ?", "en": "Is Dr Binayak Dutta free on Friday?", "expect": {"intent": "person_availability", "entity": "faculty:binayak-dutta"}}
+{"id": "kn05", "lang": "kn", "text": "ಡಾ. ನಿಶಾ ವರ್ಗೀಸ್ ಅವರ ಇಮೇಲ್ ಏನು?", "en": "What is Dr Nisha Varghese's email?", "expect": {"intent": "contact_info", "entity": "faculty:nisha-varghese", "keep": ["nisha.varghese@christuniversity.in"]}}
+{"id": "kn06", "lang": "kn", "text": "ಡಿಎಸ್ಎ ಯಾರು ಕಲಿಸುತ್ತಾರೆ?", "en": "Who teaches DSA?", "expect": {"intent": "find_by_subject", "keep": ["Binayak Dutta"]}}
+{"id": "kn07", "lang": "kn", "text": "ನನಗೆ ರಿಸೆಪ್ಷನಿಸ್ಟ್ ಜೊತೆ ಮಾತನಾಡಬೇಕು.", "en": "I want to talk to the receptionist.", "expect": {"escalate_reason": "user_requested"}}
+{"id": "kn08", "lang": "kn", "text": "ನಮಸ್ಕಾರ", "en": "Hello", "expect": {"intent": "greeting"}}
+{"id": "kn09", "lang": "kn", "text": "ಧನ್ಯವಾದಗಳು", "en": "Thank you", "expect": {"intent": "smalltalk_or_thanks"}}
+{"id": "kn10", "lang": "kn", "text": "ಇಂದು ಹವಾಮಾನ ಹೇಗಿದೆ?", "en": "What is the weather today?", "expect": {"escalate_reason": "out_of_scope"}}
+{"id": "kn11", "lang": "kn", "text": "ಡಾ. ದೀಪಾ ವಿ ಜೋಸ್ ಅವರಿಗೆ ಸೋಮವಾರ ತರಗತಿ ಇದೆಯೇ?", "en": "Does Dr Deepa V Jose have class on Monday?", "expect": {"intent": "schedule_query", "entity": "faculty:deepa-v-jose"}}
+{"id": "kn12", "lang": "kn", "text": "ಕೊಠಡಿ 871 ರಲ್ಲಿ ಯಾರು ಕುಳಿತುಕೊಳ್ಳುತ್ತಾರೆ?", "en": "Who sits in room 871?", "expect": {"entity": "room:871", "keep": ["871"]}}
+{"id": "kn13", "lang": "kn", "text": "ಹಾಸ್ಟೆಲ್ ಶುಲ್ಕ ಎಷ್ಟು?", "en": "What are the hostel fees?", "expect": {"intent": "college_info", "keep": ["88,160"]}}
+{"id": "ml01", "lang": "ml", "text": "ഡോ. നിഷ വർഗീസിന്റെ ക്യാബിൻ എവിടെയാണ്?", "en": "Where is Dr Nisha Varghese's cabin?", "expect": {"intent": "find_person", "entity": "faculty:nisha-varghese", "keep": ["874"]}}
+{"id": "ml02", "lang": "ml", "text": "ഡോ. ദീപ വി ജോസിന്റെ ഓഫീസ് എവിടെയാണ്?", "en": "Where is Dr Deepa V Jose's office?", "expect": {"intent": "find_person", "entity": "faculty:deepa-v-jose", "keep": ["877"]}}
+{"id": "ml03", "lang": "ml", "text": "മുറി 874 എവിടെയാണ്?", "en": "Where is room 874?", "expect": {"intent": "find_room", "entity": "room:874", "keep": ["874"]}}
+{"id": "ml04", "lang": "ml", "text": "ഡോ. ബിനായക് ദത്ത വെള്ളിയാഴ്ച ലഭ്യമാണോ?", "en": "Is Dr Binayak Dutta free on Friday?", "expect": {"intent": "person_availability", "entity": "faculty:binayak-dutta"}}
+{"id": "ml05", "lang": "ml", "text": "ഡോ. നിഷ വർഗീസിന്റെ ഇമെയിൽ എന്താണ്?", "en": "What is Dr Nisha Varghese's email?", "expect": {"intent": "contact_info", "entity": "faculty:nisha-varghese", "keep": ["nisha.varghese@christuniversity.in"]}}
+{"id": "ml06", "lang": "ml", "text": "ഡിഎസ്എ ആരാണ് പഠിപ്പിക്കുന്നത്?", "en": "Who teaches DSA?", "expect": {"intent": "find_by_subject", "keep": ["Binayak Dutta"]}}
+{"id": "ml07", "lang": "ml", "text": "എനിക്ക് റിസപ്ഷനിസ്റ്റിനോട് സംസാരിക്കണം.", "en": "I want to talk to the receptionist.", "expect": {"escalate_reason": "user_requested"}}
+{"id": "ml08", "lang": "ml", "text": "നമസ്കാരം", "en": "Hello", "expect": {"intent": "greeting"}}
+{"id": "ml09", "lang": "ml", "text": "നന്ദി", "en": "Thank you", "expect": {"intent": "smalltalk_or_thanks"}}
+{"id": "ml10", "lang": "ml", "text": "ഇന്ന് കാലാവസ്ഥ എങ്ങനെയാണ്?", "en": "What is the weather today?", "expect": {"escalate_reason": "out_of_scope"}}
+{"id": "ml11", "lang": "ml", "text": "ഡോ. ദീപ വി ജോസിന് തിങ്കളാഴ്ച ക്ലാസ് ഉണ്ടോ?", "en": "Does Dr Deepa V Jose have class on Monday?", "expect": {"intent": "schedule_query", "entity": "faculty:deepa-v-jose"}}
+{"id": "ml12", "lang": "ml", "text": "മുറി 871-ൽ ആരാണ് ഇരിക്കുന്നത്?", "en": "Who sits in room 871?", "expect": {"entity": "room:871", "keep": ["871"]}}
+{"id": "ml13", "lang": "ml", "text": "ഹോസ്റ്റൽ ഫീസ് എത്രയാണ്?", "en": "What are the hostel fees?", "expect": {"intent": "college_info", "keep": ["88,160"]}}
+{"id": "te01", "lang": "te", "text": "డాక్టర్ నిషా వర్గీస్ క్యాబిన్ ఎక్కడ ఉంది?", "en": "Where is Dr Nisha Varghese's cabin?", "expect": {"intent": "find_person", "entity": "faculty:nisha-varghese", "keep": ["874"]}}
+{"id": "te02", "lang": "te", "text": "డాక్టర్ దీపా వి జోస్ ఆఫీసు ఎక్కడ ఉంది?", "en": "Where is Dr Deepa V Jose's office?", "expect": {"intent": "find_person", "entity": "faculty:deepa-v-jose", "keep": ["877"]}}
+{"id": "te03", "lang": "te", "text": "గది 874 ఎక్కడ ఉంది?", "en": "Where is room 874?", "expect": {"intent": "find_room", "entity": "room:874", "keep": ["874"]}}
+{"id": "te04", "lang": "te", "text": "డాక్టర్ బినాయక్ దత్తా శుక్రవారం అందుబాటులో ఉన్నారా?", "en": "Is Dr Binayak Dutta free on Friday?", "expect": {"intent": "person_availability", "entity": "faculty:binayak-dutta"}}
+{"id": "te05", "lang": "te", "text": "డాక్టర్ నిషా వర్గీస్ ఇమెయిల్ ఏమిటి?", "en": "What is Dr Nisha Varghese's email?", "expect": {"intent": "contact_info", "entity": "faculty:nisha-varghese", "keep": ["nisha.varghese@christuniversity.in"]}}
+{"id": "te06", "lang": "te", "text": "డిఎస్ఎ ఎవరు బోధిస్తారు?", "en": "Who teaches DSA?", "expect": {"intent": "find_by_subject", "keep": ["Binayak Dutta"]}}
+{"id": "te07", "lang": "te", "text": "నేను రిసెప్షనిస్ట్‌తో మాట్లాడాలి.", "en": "I want to talk to the receptionist.", "expect": {"escalate_reason": "user_requested"}}
+{"id": "te08", "lang": "te", "text": "నమస్కారం", "en": "Hello", "expect": {"intent": "greeting"}}
+{"id": "te09", "lang": "te", "text": "ధన్యవాదాలు", "en": "Thank you", "expect": {"intent": "smalltalk_or_thanks"}}
+{"id": "te10", "lang": "te", "text": "ఈరోజు వాతావరణం ఎలా ఉంది?", "en": "What is the weather today?", "expect": {"escalate_reason": "out_of_scope"}}
+{"id": "te11", "lang": "te", "text": "డాక్టర్ దీపా వి జోస్ కి సోమవారం క్లాస్ ఉందా?", "en": "Does Dr Deepa V Jose have class on Monday?", "expect": {"intent": "schedule_query", "entity": "faculty:deepa-v-jose"}}
+{"id": "te12", "lang": "te", "text": "గది 871 లో ఎవరు కూర్చుంటారు?", "en": "Who sits in room 871?", "expect": {"entity": "room:871", "keep": ["871"]}}
+{"id": "te13", "lang": "te", "text": "హాస్టల్ ఫీజు ఎంత?", "en": "What are the hostel fees?", "expect": {"intent": "college_info", "keep": ["88,160"]}}
+{"id": "ta01", "lang": "ta", "text": "டாக்டர் நிஷா வர்கீஸ் கேபின் எங்கே இருக்கிறது?", "en": "Where is Dr Nisha Varghese's cabin?", "expect": {"intent": "find_person", "entity": "faculty:nisha-varghese", "keep": ["874"]}}
+{"id": "ta02", "lang": "ta", "text": "டாக்டர் தீபா வி ஜோஸ் அலுவலகம் எங்கே இருக்கிறது?", "en": "Where is Dr Deepa V Jose's office?", "expect": {"intent": "find_person", "entity": "faculty:deepa-v-jose", "keep": ["877"]}}
+{"id": "ta03", "lang": "ta", "text": "அறை 874 எங்கே இருக்கிறது?", "en": "Where is room 874?", "expect": {"intent": "find_room", "entity": "room:874", "keep": ["874"]}}
+{"id": "ta04", "lang": "ta", "text": "டாக்டர் பினாயக் தத்தா வெள்ளிக்கிழமை இருப்பாரா?", "en": "Is Dr Binayak Dutta free on Friday?", "expect": {"intent": "person_availability", "entity": "faculty:binayak-dutta"}}
+{"id": "ta05", "lang": "ta", "text": "டாக்டர் நிஷா வர்கீஸின் மின்னஞ்சல் என்ன?", "en": "What is Dr Nisha Varghese's email?", "expect": {"intent": "contact_info", "entity": "faculty:nisha-varghese", "keep": ["nisha.varghese@christuniversity.in"]}}
+{"id": "ta06", "lang": "ta", "text": "டிஎஸ்ஏ யார் கற்பிக்கிறார்கள்?", "en": "Who teaches DSA?", "expect": {"intent": "find_by_subject", "keep": ["Binayak Dutta"]}}
+{"id": "ta07", "lang": "ta", "text": "நான் வரவேற்பாளரிடம் பேச வேண்டும்.", "en": "I want to talk to the receptionist.", "expect": {"escalate_reason": "user_requested"}}
+{"id": "ta08", "lang": "ta", "text": "வணக்கம்", "en": "Hello", "expect": {"intent": "greeting"}}
+{"id": "ta09", "lang": "ta", "text": "நன்றி", "en": "Thank you", "expect": {"intent": "smalltalk_or_thanks"}}
+{"id": "ta10", "lang": "ta", "text": "இன்று வானிலை எப்படி இருக்கிறது?", "en": "What is the weather today?", "expect": {"escalate_reason": "out_of_scope"}}
+{"id": "ta11", "lang": "ta", "text": "டாக்டர் தீபா வி ஜோஸுக்கு திங்கட்கிழமை வகுப்பு உண்டா?", "en": "Does Dr Deepa V Jose have class on Monday?", "expect": {"intent": "schedule_query", "entity": "faculty:deepa-v-jose"}}
+{"id": "ta12", "lang": "ta", "text": "அறை 871 இல் யார் அமர்கிறார்கள்?", "en": "Who sits in room 871?", "expect": {"entity": "room:871", "keep": ["871"]}}
+{"id": "ta13", "lang": "ta", "text": "விடுதிக் கட்டணம் எவ்வளவு?", "en": "What are the hostel fees?", "expect": {"intent": "college_info", "keep": ["88,160"]}}

@@ -24,7 +24,7 @@ const VAD = { silence_rms: 0.012, end_silence_s: 0.8, start_timeout_s: 8, max_ut
 const NO_VOICE = "Voice input isn't switched on at this kiosk yet. Please type your question.";
 const MIC_BLOCKED = "I can't use the microphone: the browser has blocked it. Allow the microphone for this page "
   + "(the icon in the address bar), or type your question.";
-const TYPE_OR_SPEAK = "Type your question, or tap the microphone";
+const typeOrSpeak = () => Lang.t("placeholder");
 
 function newSessionId() {
   const rand = Math.random().toString(36).slice(2, 8);
@@ -229,12 +229,13 @@ async function ask(text, { chosen = false } = {}) {
   spendOptions();
   beginExchange();
   line("visitor", text);
-  const thinking = line("reply thinking", "Let me check");
+  const thinking = line("reply thinking", Lang.t("think"));
   stopSpeaking();
   Stage.mood("thinking");
   setBusy(true);
   try {
-    showResult(await api("/api/turn", { session_id: state.session, text, chosen_option: chosen, at: state.at }), thinking);
+    showResult(await api("/api/turn", { session_id: state.session, text, chosen_option: chosen, at: state.at,
+      language: Lang.current }), thinking);
   } catch (err) {
     console.error("turn failed", err);
     thinking.className = "line reply escalate";
@@ -253,6 +254,7 @@ function lengthClass(text) {
 }
 
 function showResult(result, node) {
+  Lang.adopt(result?.turn?.language);
   const t = result.turn;
   const routes = result.routes || [], offMap = result.off_map_rooms || [];
   state.talked = true;
@@ -266,7 +268,7 @@ function showResult(result, node) {
   if (t.transcript && t.question && t.question.toLowerCase() !== t.transcript.toLowerCase()) {
     const u = document.createElement("span");
     u.className = "understood";
-    u.textContent = `I understood: “${t.question}”`;
+    u.textContent = `${Lang.t("understood")} “${t.question}”`;
     node.append(u);
   }
   if (t.options?.length) {
@@ -297,7 +299,7 @@ function showResult(result, node) {
   if (t.ticket) {
     const h = document.createElement("div");
     h.className = "handoff";
-    h.append(icon("circle-check"), "The receptionist has been told and will help you shortly.");
+    h.append(icon("circle-check"), t.handoff_to === "coordinator" ? (t.answer || "") : Lang.t("told"));
     node.append(h);
   }
   const route = routes[0];
@@ -305,7 +307,7 @@ function showResult(result, node) {
     const go = document.createElement("button");
     go.type = "button";
     go.className = "btn btn-main show-way";
-    labelled(go, "navigation", "Show me the way");
+    labelled(go, "navigation", Lang.t("showWay"));
     go.addEventListener("click", () => {  // an earlier answer's button puts its own route back on the map first
       if (state.route !== route) showDetails({}, [route], []);
       openNav(route);
@@ -318,6 +320,7 @@ function showResult(result, node) {
   if (t.escalate) Stage.status("The receptionist at the desk can help with this.");
   else if (t.outcome === "clarification") Stage.status("Tap a name, or say it.");
   else { Stage.status(""); if (t.outcome === "answered") Stage.flare(); }
+  state.lastReply = { body, en: t.answer_en || ((t.language || "en") === "en" ? t.answer : null) };
   playAudio(t.audio_wav_base64, t.speech || t.answer, after, follow);
   showDetails(t, routes, offMap, result.position);
 }
@@ -570,7 +573,7 @@ async function showNavStep(i, { play = false } = {}) {
 async function speakStep(text) {
   if (!state.config?.speak) return;
   try {
-    const res = await fetch(`/api/speak?text=${encodeURIComponent(text)}`);
+    const res = await fetch(`/api/speak?text=${encodeURIComponent(text)}&lang=${Lang.current}`);
     if (res.ok) {
       const url = URL.createObjectURL(await res.blob());
       await speak({ src: url });
@@ -725,6 +728,24 @@ function meterVoice(on) {
   voiceOut.stop = on ? meter(voiceOut.analyser, 4.5) : null;
 }
 
+// A language button pressed while the receptionist is speaking: stop at once, and say it again from the beginning
+// in the language chosen (the welcome greeting, or the answer on screen translated).
+window.addEventListener("languagechange-kiosk", async (e) => {
+  if (!e.detail.fromVisitor) return;  // the screen following what the visitor typed is not a request to repeat
+  const wasSpeaking = !!state.speaking || !!state.answerRun;
+  stopSpeaking();
+  if (onIntro() && !state.talked) { greetVisitor(true); return; }
+  const r = state.lastReply;
+  if (!r?.en || !r.body.isConnected) return;
+  let text = r.en;
+  if (e.detail.lang !== "en") {
+    try { text = (await api("/api/translate", { text: r.en, language: e.detail.lang })).text; } catch { return; }
+  }
+  if (Lang.current !== e.detail.lang) return;  // they pressed another button meanwhile
+  const follow = captionInto(r.body, text);
+  if (wasSpeaking) playAudio(null, text, "idle", follow); else follow(1);
+});
+
 function stopSpeaking() {
   state.answerRun = null;  // an answer being spoken sentence by sentence stops too
   state.speaking?.cancel();
@@ -771,7 +792,10 @@ function speak({ src, text, onWord, nextPart = false }) {
     if (!window.speechSynthesis) { finish(false); return; }
     const u = new SpeechSynthesisUtterance(text);
     const voices = speechSynthesis.getVoices();
-    u.voice = voices.find((v) => v.lang === "en-IN") || voices.find((v) => v.lang.startsWith("en")) || null;
+    const want = Lang.bcp47();  // the browser's own voice for the visitor's language, when this computer has one
+    u.lang = want;
+    u.voice = voices.find((v) => v.lang === want) || voices.find((v) => v.lang.startsWith(want.slice(0, 2)))
+      || (Lang.current === "en" ? voices.find((v) => v.lang.startsWith("en")) : null) || null;
     u.rate = state.easy ? 0.8 : 0.95;
     // the caption follows the voice's word marks; a voice that sends none is followed by the clock instead
     let marked = false;
@@ -826,7 +850,7 @@ async function speakInParts(text, onWord) {
   const run = {};
   state.answerRun = run;
   const total = parts.reduce((n, p) => n + p.length, 0);
-  const fetchVoice = (part) => fetch(`/api/speak?text=${encodeURIComponent(part)}`)
+  const fetchVoice = (part) => fetch(`/api/speak?text=${encodeURIComponent(part)}&lang=${Lang.current}`)
     .then((r) => (r.ok ? r.blob() : null)).catch(() => null);
   let next = fetchVoice(parts[0]), said = 0;
   for (let i = 0; i < parts.length; i++) {
@@ -850,13 +874,21 @@ async function speakInParts(text, onWord) {
 
 // ---------- greeting ----------
 async function greet({ withVoice = true } = {}) {
-  const g = state.greeting;
+  let g = state.greeting;
   if (!g) return false;
+  if (Lang.current !== "en") g = { text: Lang.t("greeting"), audio_url: null };  // written out in the language
   const show = captionInto($("intro-line"), g.text);  // the caption brightens as it is spoken
   if (!withVoice) { show(1); return false; }
   Stage.flare();
   if (REDUCED_MOTION) show(1);
-  const ok = await speak({ src: g.audio_url, text: g.text, onWord: show });
+  let src = g.audio_url;
+  if (!src && Lang.current !== "en" && state.config?.speak) {  // the language's own voice, when the service has one
+    try {
+      const r = await fetch(`/api/speak?text=${encodeURIComponent(g.text)}&lang=${Lang.current}`);
+      if (r.ok) src = URL.createObjectURL(await r.blob());
+    } catch { /* the browser's voice reads it */ }
+  }
+  const ok = await speak({ src, text: g.text, onWord: show });
   show(1);
   return ok;
 }
@@ -943,7 +975,7 @@ async function stopMic(send, notice) {
   await r.ctx.close();
   $("mic").classList.remove("recording");
   $("mic").setAttribute("aria-label", "Speak your question");
-  $("question").placeholder = state.voiceInput === false ? "Type your question" : TYPE_OR_SPEAK;
+  $("question").placeholder = state.voiceInput === false ? "Type your question" : typeOrSpeak();
   Stage.mood("idle");
   Stage.status(notice || "", notice ? "warn" : "");
   if (!send) return;
@@ -953,12 +985,13 @@ async function stopMic(send, notice) {
   spendOptions();
   beginExchange();
   const mine = line("visitor pending", "…");
-  const thinking = line("reply thinking", "Let me check");
+  const thinking = line("reply thinking", Lang.t("think"));
   Stage.mood("thinking");
   setBusy(true);
   try {
     const form = new FormData();
     if (state.at) form.append("at", state.at);
+    if (Lang.current !== "en") form.append("language", Lang.current);
     form.append("session_id", state.session);
     form.append("audio", encodeWav(r.chunks, rate), "speech.wav");
     const result = await api("/api/turn/audio", form);
@@ -998,12 +1031,20 @@ async function callReceptionist() {
   spendOptions();
   stopSpeaking();
   beginExchange();
-  const node = line("reply escalate", "Calling the receptionist…");
+  const node = line("reply escalate", Lang.t("calling"));
   Stage.mood("idle");
   Stage.flare();
   try {
-    const t = await api("/api/receptionist", { session_id: state.session });
+    const t = await api("/api/receptionist", { session_id: state.session, language: Lang.current });
     node.textContent = t.message || "The receptionist has been told and will be with you shortly. You can also walk over to the desk.";
+    if (t.route && (t.route.step_spans || []).length) {  // the receptionist is away: the way to who is covering
+      const go = document.createElement("button");
+      go.type = "button";
+      go.className = "btn btn-main show-way";
+      labelled(go, "navigation", Lang.t("showWay"));
+      go.addEventListener("click", () => { showDetails({}, [t.route], []); openNav(t.route); });
+      node.append(document.createElement("br"), go);
+    }
   } catch {
     node.textContent = "Please walk over to the receptionist at the desk; they will help you.";
   }
@@ -1163,7 +1204,7 @@ function setVoiceInput(available) {
   state.voiceInput = available;
   $("mic").classList.toggle("off", !available);
   $("mic").title = available ? "Tap to speak" : NO_VOICE;
-  if (!state.recorder) $("question").placeholder = available ? TYPE_OR_SPEAK : "Type your question";
+  if (!state.recorder) $("question").placeholder = available ? typeOrSpeak() : "Type your question";
 }
 
 function setStatus(ok) {
@@ -1232,6 +1273,7 @@ async function start() {
   Orb.mount($("orb"));
   tick(); setInterval(tick, 15000);
   state.config = await api("/api/config");
+  Lang.init();  // the buttons first: a visitor may need them at once
   state.map = await api("/api/map");
   state.mapView = FloorMapView.render($("map"), state.map, {
     allPlaces: true,  // tap any place for its card (explore.js); the card shows its photo too
@@ -1293,6 +1335,7 @@ async function start() {
   });
   checkHealth(); setInterval(checkHealth, 30000);
   loadNotices(); setInterval(loadNotices, 15000);  // a new announcement pops up within 15 s
+  window.showRouteFor = (route) => { showDetails({}, [route], []); openNav(route); };  // from the reception notice
   setInterval(() => { if (state.notices?.length > 1) { state.noticeIndex++; showNotice(); } }, 8000);
   setInterval(() => { if (onIntro() && !state.talked) replayNotices(); }, 120000);  // for someone walking up
 

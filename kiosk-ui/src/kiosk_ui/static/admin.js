@@ -333,7 +333,67 @@ $("op-form").addEventListener("submit", async (e) => {
 // ---------- the receptionist: who "Call the receptionist" emails ----------
 const MAIL = { sent: ["ok", "sent"], not_sent: ["", "not sent"], failed: ["bad", "failed"] };
 
+async function loadAway() {
+  const a = await call("/reception");
+  const state = $("away-state").querySelector("strong");
+  const fmt = (d) => (d ? new Date(`${d}T00:00`).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "");
+  if (a.away_now) {
+    const st = a.status;
+    state.textContent = `Away now: ${st.reason === "leave" ? "on leave" : "not available"}` +
+      (st.until ? `, until ${fmt(st.until)} (back ${fmt(a.back_on)})` : ", until you set them back at the desk") + ".";
+  } else if (a.status) {
+    state.textContent = `Away from ${fmt(a.status.starts)}: visitors are told from then on.`;
+  } else {
+    state.textContent = "At the desk: visitors are sent to the receptionist.";
+  }
+  const f = $("away-form");
+  if (document.activeElement?.form !== f) {
+    f.elements.mode.value = a.status ? a.status.reason : "back";
+    f.elements.starts.value = a.status?.starts || "";
+    f.elements.until.value = a.status?.until || "";
+    f.elements.note.value = a.status?.note || "";
+  }
+  const pick = $("co-faculty");
+  if (pick.options.length <= 1) for (const p of a.faculty) pick.append(el("option", { value: p.id }, p.name));
+  $("co-list").replaceChildren(...(a.coordinators.length ? a.coordinators.map((c, i) => el("li", {},
+    el("p", {}, el("strong", {}, c.name), c.programme ? ` · ${c.programme}` : "", i === 0 ? " " : "",
+      i === 0 ? el("span", { class: "badge ok" }, "visitors are sent here") : ""),
+    el("small", {}, c.room_resolved ? `Room ${c.room_resolved} on this floor` : "Room not on this floor's map",
+      c.email ? ` · ${c.email}` : " · no email: they can't be told", c.linked_to ? ` · from the faculty list` : ""),
+    i > 0 ? el("button", { class: "ghost small", type: "button", onclick: async (e) => {
+      if (await act(e.target, () => call(`/coordinators/${c.id}/main`, { method: "POST" }), "They are now the one visitors are sent to.")) loadAway();
+    } }, "Make main") : null,
+    c.email ? el("button", { class: "ghost small", type: "button", onclick: async (e) => {
+      await act(e.target, () => call(`/coordinators/${c.id}/test`, { method: "POST" }), "Test email queued.");
+    } }, "Test email") : null,
+    el("button", { class: "ghost small", type: "button", onclick: async (e) => {
+      if (confirm(`Remove ${c.name}?`) && await act(e.target, () => call(`/coordinators/${c.id}`, { method: "DELETE" }), "Removed.")) loadAway();
+    } }, "Remove"))) : [el("li", { class: "empty" }, "No coordinator yet: visitors are only told to wait or ask at the desk.")]));
+}
+
+$("away-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target.elements;
+  const body = f.mode.value === "back" ? { away: false }
+    : { away: true, reason: f.mode.value, starts: f.starts.value || null, until: f.until.value || null, note: f.note.value || null };
+  if (await act(e.submitter, () => call("/reception", { method: "PUT", body }),
+    body.away ? "Saved: visitors are told the receptionist is away." : "Saved: the receptionist is back at the desk.")) loadAway();
+});
+$("co-faculty").addEventListener("change", (e) => {
+  const f = $("co-form").elements;
+  if (e.target.value && !f.name.value) f.name.value = e.target.selectedOptions[0].textContent;
+});
+$("co-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target.elements;
+  const body = { name: f.name.value || (f.faculty_id.value ? f.faculty_id.selectedOptions[0].textContent : ""),
+    programme: f.programme.value || null, email: f.email.value || null, faculty_id: f.faculty_id.value || null, room: f.room.value || null };
+  if (!body.name) { alert("Give the coordinator's name, or choose them from the faculty list."); return; }
+  if (await act(e.submitter, () => call("/coordinators", { method: "POST", body }), "Added.")) { e.target.reset(); loadAway(); }
+});
+
 async function loadReception() {
+  loadAway().catch(() => {});
   const r = await call("/receptionist");
   const form = $("rc-form");
   if (r.contact && document.activeElement?.form !== form) { form.elements.name.value = r.contact.name; form.elements.email.value = r.contact.email; }

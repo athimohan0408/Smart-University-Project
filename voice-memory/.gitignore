@@ -8,3 +8,5 @@ logs/
 reports/*
 !reports/.gitkeep
 models/
+# translations and name spellings learned while running (rebuilt as needed)
+data/i18n/

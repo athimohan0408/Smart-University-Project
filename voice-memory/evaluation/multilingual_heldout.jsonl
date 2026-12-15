@@ -1,0 +1,46 @@
+{"id": "hi-H1", "lang": "hi", "text": "डॉ. सुधाकर टी किस कमरे में हैं?", "en": "Which room is Dr Sudhakar T in?", "expect": {"entity": "faculty:sudhakar-t", "keep": ["880"]}}
+{"id": "hi-H2", "lang": "hi", "text": "क्या डॉ. चंद्रा जे आज उपलब्ध हैं?", "en": "Is Dr Chandra J available today?", "expect": {"entity": "faculty:chandra-j"}}
+{"id": "hi-H3", "lang": "hi", "text": "डॉ. गोबी आर का ईमेल पता क्या है?", "en": "What is Dr Gobi R's email address?", "expect": {"intent": "contact_info", "entity": "faculty:gobi-r", "keep": ["gobi.r@christuniversity.in"]}}
+{"id": "hi-H4", "lang": "hi", "text": "मशीन लर्निंग कौन पढ़ाता है?", "en": "Who teaches Machine Learning?", "expect": {"intent": "find_by_subject", "keep": ["Sudhakar T"]}}
+{"id": "hi-H5", "lang": "hi", "text": "डॉ. सिंथिया टी कहाँ बैठती हैं?", "en": "Where does Dr Cynthia T sit?", "expect": {"entity": "faculty:cynthia-t", "keep": ["876"]}}
+{"id": "hi-H6", "lang": "hi", "text": "डॉ. श्याम मोहन ई का फोन नंबर बताइए।", "en": "Tell me Dr Syam Mohan E's phone number.", "expect": {"entity": "faculty:syam-mohan-e", "escalate_reason": "not_in_kb"}}
+{"id": "hi-H7", "lang": "hi", "text": "डॉ. तिरुनावुक्करसु वी का केबिन कहाँ है?", "en": "Where is Dr Thirunavukkarasu V's cabin?", "expect": {"entity": "faculty:thirunavukkarasu-v", "keep": ["879"]}}
+{"id": "hi-H8", "lang": "hi", "text": "क्या मैं किसी व्यक्ति से बात कर सकता हूँ?", "en": "Can I speak to a person?", "expect": {"escalate_reason": "user_requested"}}
+{"id": "kn-H1", "lang": "kn", "text": "ಡಾ. ಸುಧಾಕರ್ ಟಿ ಯಾವ ಕೊಠಡಿಯಲ್ಲಿದ್ದಾರೆ?", "en": "Which room is Dr Sudhakar T in?", "expect": {"entity": "faculty:sudhakar-t", "keep": ["880"]}}
+{"id": "kn-H2", "lang": "kn", "text": "ಡಾ. ಚಂದ್ರ ಜೆ ಇಂದು ಲಭ್ಯರಿದ್ದಾರೆಯೇ?", "en": "Is Dr Chandra J available today?", "expect": {"entity": "faculty:chandra-j"}}
+{"id": "kn-H3", "lang": "kn", "text": "ಡಾ. ಗೋಬಿ ಆರ್ ಅವರ ಇಮೇಲ್ ವಿಳಾಸ ಏನು?", "en": "What is Dr Gobi R's email address?", "expect": {"intent": "contact_info", "entity": "faculty:gobi-r", "keep": ["gobi.r@christuniversity.in"]}}
+{"id": "kn-H4", "lang": "kn", "text": "ಮಷೀನ್ ಲರ್ನಿಂಗ್ ಯಾರು ಕಲಿಸುತ್ತಾರೆ?", "en": "Who teaches Machine Learning?", "expect": {"intent": "find_by_subject", "keep": ["Sudhakar T"]}}
+{"id": "kn-H5", "lang": "kn", "text": "ಡಾ. ಸಿಂಥಿಯಾ ಟಿ ಎಲ್ಲಿ ಕುಳಿತುಕೊಳ್ಳುತ್ತಾರೆ?", "en": "Where does Dr Cynthia T sit?", "expect": {"entity": "faculty:cynthia-t", "keep": ["876"]}}
+{"id": "kn-H6", "lang": "kn", "text": "ಡಾ. ಶ್ಯಾಮ್ ಮೋಹನ್ ಇ ಅವರ ಫೋನ್ ನಂಬರ್ ಹೇಳಿ.", "en": "Tell me Dr Syam Mohan E's phone number.", "expect": {"entity": "faculty:syam-mohan-e", "escalate_reason": "not_in_kb"}}
+{"id": "kn-H7", "lang": "kn", "text": "ಡಾ. ತಿರುನಾವುಕ್ಕರಸು ವಿ ಅವರ ಕ್ಯಾಬಿನ್ ಎಲ್ಲಿದೆ?", "en": "Where is Dr Thirunavukkarasu V's cabin?", "expect": {"entity": "faculty:thirunavukkarasu-v", "keep": ["879"]}}
+{"id": "kn-H8", "lang": "kn", "text": "ನಾನು ಒಬ್ಬ ವ್ಯಕ್ತಿಯೊಂದಿಗೆ ಮಾತನಾಡಬಹುದೇ?", "en": "Can I speak to a person?", "expect": {"escalate_reason": "user_requested"}}
+{"id": "ml-H1", "lang": "ml", "text": "ഡോ. സുധാകർ ടി ഏത് മുറിയിലാണ്?", "en": "Which room is Dr Sudhakar T in?", "expect": {"entity": "faculty:sudhakar-t", "keep": ["880"]}}
+{"id": "ml-H2", "lang": "ml", "text": "ഡോ. ചന്ദ്ര ജെ ഇന്ന് ലഭ്യമാണോ?", "en": "Is Dr Chandra J available today?", "expect": {"entity": "faculty:chandra-j"}}
+{"id": "ml-H3", "lang": "ml", "text": "ഡോ. ഗോബി ആർ ന്റെ ഇമെയിൽ വിലാസം എന്താണ്?", "en": "What is Dr Gobi R's email address?", "expect": {"intent": "contact_info", "entity": "faculty:gobi-r", "keep": ["gobi.r@christuniversity.in"]}}
+{"id": "ml-H4", "lang": "ml", "text": "മെഷീൻ ലേണിംഗ് ആരാണ് പഠിപ്പിക്കുന്നത്?", "en": "Who teaches Machine Learning?", "expect": {"intent": "find_by_subject", "keep": ["Sudhakar T"]}}
+{"id": "ml-H5", "lang": "ml", "text": "ഡോ. സിന്തിയ ടി എവിടെയാണ് ഇരിക്കുന്നത്?", "en": "Where does Dr Cynthia T sit?", "expect": {"entity": "faculty:cynthia-t", "keep": ["876"]}}
+{"id": "ml-H6", "lang": "ml", "text": "ഡോ. ശ്യാം മോഹൻ ഇ യുടെ ഫോൺ നമ്പർ പറയാമോ?", "en": "Tell me Dr Syam Mohan E's phone number.", "expect": {"entity": "faculty:syam-mohan-e", "escalate_reason": "not_in_kb"}}
+{"id": "ml-H7", "lang": "ml", "text": "ഡോ. തിരുനാവുക്കരസ് വി യുടെ ക്യാബിൻ എവിടെയാണ്?", "en": "Where is Dr Thirunavukkarasu V's cabin?", "expect": {"entity": "faculty:thirunavukkarasu-v", "keep": ["879"]}}
+{"id": "ml-H8", "lang": "ml", "text": "എനിക്ക് ഒരാളുമായി സംസാരിക്കാമോ?", "en": "Can I speak to a person?", "expect": {"escalate_reason": "user_requested"}}
+{"id": "te-H1", "lang": "te", "text": "డాక్టర్ సుధాకర్ టి ఏ గదిలో ఉన్నారు?", "en": "Which room is Dr Sudhakar T in?", "expect": {"entity": "faculty:sudhakar-t", "keep": ["880"]}}
+{"id": "te-H2", "lang": "te", "text": "డాక్టర్ చంద్ర జె ఈరోజు అందుబాటులో ఉన్నారా?", "en": "Is Dr Chandra J available today?", "expect": {"entity": "faculty:chandra-j"}}
+{"id": "te-H3", "lang": "te", "text": "డాక్టర్ గోబి ఆర్ ఇమెయిల్ చిరునామా ఏమిటి?", "en": "What is Dr Gobi R's email address?", "expect": {"intent": "contact_info", "entity": "faculty:gobi-r", "keep": ["gobi.r@christuniversity.in"]}}
+{"id": "te-H4", "lang": "te", "text": "మెషిన్ లెర్నింగ్ ఎవరు బోధిస్తారు?", "en": "Who teaches Machine Learning?", "expect": {"intent": "find_by_subject", "keep": ["Sudhakar T"]}}
+{"id": "te-H5", "lang": "te", "text": "డాక్టర్ సింథియా టి ఎక్కడ కూర్చుంటారు?", "en": "Where does Dr Cynthia T sit?", "expect": {"entity": "faculty:cynthia-t", "keep": ["876"]}}
+{"id": "te-H6", "lang": "te", "text": "డాక్టర్ శ్యామ్ మోహన్ ఇ ఫోన్ నంబర్ చెప్పండి.", "en": "Tell me Dr Syam Mohan E's phone number.", "expect": {"entity": "faculty:syam-mohan-e", "escalate_reason": "not_in_kb"}}
+{"id": "te-H7", "lang": "te", "text": "డాక్టర్ తిరునావుక్కరసు వి క్యాబిన్ ఎక్కడ ఉంది?", "en": "Where is Dr Thirunavukkarasu V's cabin?", "expect": {"entity": "faculty:thirunavukkarasu-v", "keep": ["879"]}}
+{"id": "te-H8", "lang": "te", "text": "నేను ఒక వ్యక్తితో మాట్లాడవచ్చా?", "en": "Can I speak to a person?", "expect": {"escalate_reason": "user_requested"}}
+{"id": "ta-H1", "lang": "ta", "text": "டாக்டர் சுதாகர் டி எந்த அறையில் இருக்கிறார்?", "en": "Which room is Dr Sudhakar T in?", "expect": {"entity": "faculty:sudhakar-t", "keep": ["880"]}}
+{"id": "ta-H2", "lang": "ta", "text": "டாக்டர் சந்திரா ஜே இன்று இருக்கிறாரா?", "en": "Is Dr Chandra J available today?", "expect": {"entity": "faculty:chandra-j"}}
+{"id": "ta-H3", "lang": "ta", "text": "டாக்டர் கோபி ஆர் அவர்களின் மின்னஞ்சல் முகவரி என்ன?", "en": "What is Dr Gobi R's email address?", "expect": {"intent": "contact_info", "entity": "faculty:gobi-r", "keep": ["gobi.r@christuniversity.in"]}}
+{"id": "ta-H4", "lang": "ta", "text": "மெஷின் லேர்னிங் யார் கற்பிக்கிறார்கள்?", "en": "Who teaches Machine Learning?", "expect": {"intent": "find_by_subject", "keep": ["Sudhakar T"]}}
+{"id": "ta-H5", "lang": "ta", "text": "டாக்டர் சிந்தியா டி எங்கே அமர்ந்திருக்கிறார்?", "en": "Where does Dr Cynthia T sit?", "expect": {"entity": "faculty:cynthia-t", "keep": ["876"]}}
+{"id": "ta-H6", "lang": "ta", "text": "டாக்டர் சியாம் மோகன் இ தொலைபேசி எண்ணைச் சொல்லுங்கள்.", "en": "Tell me Dr Syam Mohan E's phone number.", "expect": {"entity": "faculty:syam-mohan-e", "escalate_reason": "not_in_kb"}}
+{"id": "ta-H7", "lang": "ta", "text": "டாக்டர் திருநாவுக்கரசு வி கேபின் எங்கே இருக்கிறது?", "en": "Where is Dr Thirunavukkarasu V's cabin?", "expect": {"entity": "faculty:thirunavukkarasu-v", "keep": ["879"]}}
+{"id": "ta-H8", "lang": "ta", "text": "நான் ஒருவரிடம் பேசலாமா?", "en": "Can I speak to a person?", "expect": {"escalate_reason": "user_requested"}}
+{"id": "hi-R1", "lang": "hi", "text": "dr sudhakar ka office kahan hai", "en": "Where is Dr Sudhakar's office?", "expect": {"entity": "faculty:sudhakar-t", "keep": ["880"]}}
+{"id": "hi-R2", "lang": "hi", "text": "chandra mam aaj free hain kya", "en": "Is Dr Chandra free today?", "expect": {"entity": "faculty:chandra-j"}}
+{"id": "kn-R3", "lang": "kn", "text": "dr cynthia cabin ellide", "en": "Where is Dr Cynthia's cabin?", "expect": {"entity": "faculty:cynthia-t", "keep": ["876"]}}
+{"id": "ta-R4", "lang": "ta", "text": "dr gobi room enga irukku", "en": "Where is Dr Gobi's room?", "expect": {"entity": "faculty:gobi-r", "keep": ["878"]}}
+{"id": "te-R5", "lang": "te", "text": "dr nisha office ekkada undi", "en": "Where is Dr Nisha's office?", "expect": {"entity": "faculty:nisha-varghese", "keep": ["874"]}}
+{"id": "ml-R6", "lang": "ml", "text": "dr deepa cabin evide aanu", "en": "Where is Dr Deepa's cabin?", "expect": {"entity": "faculty:deepa-v-jose", "keep": ["877"]}}

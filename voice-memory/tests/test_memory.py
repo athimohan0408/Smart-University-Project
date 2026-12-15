@@ -167,7 +167,9 @@ def test_real_kb_genders_load(settings):
     if not settings.kb.faculty_json.exists():
         pytest.skip("run `just ingest` in rag-core first")
     kb = KBView.load(settings.kb.faculty_json)
-    assert len(kb.people) == 37  # 36 faculty + the receptionist (dataset of 2026-11)
+    # 36 faculty. The sheet also lists the receptionist (row 37, Rani M J), but she is kept out of the faculty list: rag-core
+    # holds her as the staff of the Placement Office, so she is never "found" as a faculty member.
+    assert len(kb.people) == 36
     assert kb.gender_of("faculty:deepa-v-jose") == "female" and kb.gender_of("faculty:binayak-dutta") == "male"
 
 

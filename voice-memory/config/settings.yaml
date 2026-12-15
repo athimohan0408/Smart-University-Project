@@ -36,6 +36,30 @@ names:
   margin: 8                    # the best person must beat the next person by this much to be fixed without asking
   max_options: 3               # buttons offered when several people sound alike
 
+language:
+  # Visitors may speak or type in Hindi, Kannada, Malayalam, Telugu or Tamil. The language is recognised by itself
+  # (from the script of what was typed, or of what speech-to-text wrote), the question is translated to English for
+  # rag-core, and the answer is translated back and spoken in the same language. Offline: nothing leaves this computer.
+  enabled: true
+  supported: [en, hi, kn, ml, te, ta]
+  min_script_share: 0.3        # a text with this share of its letters in one Indian script is in that language
+  romanized: true              # "nisha mam ka office kahan hai": recognised only from unmistakable words (2+), answered in script
+  sticky_max_words: 3          # "yes" / "3" / "ok" keep the language the visitor was already speaking
+  verify: true                 # room numbers, times and emails in a translated answer must equal the English answer's
+  cache_size: 4000             # translations kept in memory (answers repeat a lot)
+  names_cache: data/i18n/names.json   # how each person's name is written in each script (filled as people are met)
+  translations_cache: data/i18n/translations.jsonl   # translations kept between runs: repeated answers cost nothing
+  translator:
+    backend: ct2               # ct2 (fast: NLLB as CTranslate2 int8) | nllb (plain transformers, ~4x slower) | none
+    model: facebook/nllb-200-distilled-600M   # ~2.4 GB, downloaded once; offline after that
+    ct2_dir: models/nllb-600m-ct2             # converted from `model` automatically the first time (about 90 s)
+    compute_type: int8
+    threads: 0                 # 0 = all cores
+    device: cpu
+    num_beams: 4
+    max_new_tokens: 200
+    warmup: true
+
 tasks:
   # "Leave a message for Dr X" and "book a meeting with Dr X": a short question-by-question conversation that ends
   # with a REQUEST written to `requests` (and the receptionist webhook, if set). Nothing is promised to the visitor:
@@ -78,6 +102,9 @@ handoff:
   # Offered on screen and by voice whenever rag-core escalates.
   option_label: "Talk to the receptionist"
   ask_again_label: "Ask another question"
+  # When the receptionist is away (set on the kiosk's admin dashboard) the offer is to tell the programme coordinator.
+  coordinator_option_label: "Talk to the programme coordinator"
+  coordinator_offer_prompt: "Would you like me to tell {name} that you are coming?"
   offer_prompt: "Would you like me to call the receptionist for you?"
   confirmed_message: "I've let the receptionist know. Please wait here, or walk over to the front desk, and they will help you."
   declined_message: "No problem. You can ask me something else."
@@ -92,7 +119,15 @@ speech:
 
 stt:
   backend: faster_whisper      # faster_whisper | text (typed input, for tests and touch-only kiosks)
-  model: small.en              # tiny.en | base.en | small.en | medium.en (bigger = better accents, slower)
+  # Measured here (text spoken by the offline voices, then recognised): Hindi is fine with "small" (82-91%), but
+  # Kannada and Malayalam are not (under 30%). "large-v3-turbo" recognised Kannada at 96-100% once it knew the language.
+  # It needs about 1 GB of free memory and a few seconds per question on a normal PC (20-30 s on this 6 GB machine, which
+  # is busy with other programs). With less memory, or English only, use "small" (or "small.en" for English only).
+  model: large-v3-turbo        # large-v3-turbo | small | base | small.en ...   (loaded only when an Indian language is spoken)
+  detect_model: base           # finds out which language is spoken (about 1 s)
+  fast_model: small            # finds out which language is spoken (about 1 s) and transcribes English; "" = use `model`
+  cpu_threads: 0               # 0 = most of the cores (faster-whisper's own default is 4)
+  languages: [en, hi, kn, ml, te, ta]   # what it may hear; one entry fixes the language
   device: cpu
   compute_type: int8
   beam_size: 1
@@ -101,9 +136,22 @@ stt:
   max_prompt_names: 60
 
 tts:
-  backend: piper               # piper | pyttsx3 | none
+  backend: piper               # piper | pyttsx3 | none   (English)
   piper_voice: models/piper/en_US-lessac-medium.onnx   # download: see README
   pyttsx3_rate: 165
+  # The other five languages: Meta's MMS-TTS, one small offline model each (about 140 MB, downloaded on first use).
+  # backend none: the kiosk uses the browser's own voice for them, where the computer has one installed.
+  indic:
+    backend: mms
+    device: cpu
+    speaking_rate: 1.0
+    max_loaded: 2              # this computer has little memory to spare: each voice is ~150 MB, loaded when first needed
+    models:
+      hi: facebook/mms-tts-hin
+      kn: facebook/mms-tts-kan
+      ml: facebook/mms-tts-mal
+      te: facebook/mms-tts-tel
+      ta: facebook/mms-tts-tam
 
 audio:
   sample_rate: 16000

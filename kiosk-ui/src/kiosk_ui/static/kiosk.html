@@ -56,10 +56,20 @@
     </div>
   </header>
 
+  <!-- the visitor's language: its own row, so it never crowds the title -->
+  <div id="lang-bar" class="lang-bar" role="group" aria-label="Language" hidden></div>
+
   <!-- what the department office announces (admin dashboard), on every screen -->
   <div id="notice-bar" class="notice-bar" role="status" hidden>
     <strong>Notice</strong>
     <span id="notice-text"></span>
+  </div>
+
+  <!-- the receptionist is away (admin dashboard): who to meet instead, in the visitor's language -->
+  <div id="reception-bar" class="reception-bar" role="status" hidden>
+    <strong id="reception-label">Reception desk</strong>
+    <span id="reception-text"></span>
+    <button id="reception-go" class="reception-go" type="button" hidden>Show me the way</button>
   </div>
 
   <div class="shell">
@@ -318,6 +328,7 @@
   <script src="/static/map.js"></script>
   <script src="/static/wake.js"></script>
   <script src="/static/orb.js"></script>
+  <script src="/static/lang.js"></script>
   <script src="/static/kiosk.js"></script>
   <script src="/static/qr.js"></script>
   <script src="/static/explore.js"></script>

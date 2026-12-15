@@ -293,6 +293,40 @@
     <!-- the receptionist: who "Call the receptionist" emails -->
     <section id="tab-reception" class="tab" data-admin hidden>
       <div class="grid">
+        <div class="card" id="away-card">
+          <h2>Is the receptionist at the desk?</h2>
+          <p class="hint">When the receptionist is on leave or away, set it here. Visitors are told on the kiosk screen, in their
+            own language, and sent to the programme coordinator below instead; the coordinator gets the email that the
+            receptionist would have got. It switches back by itself after the last day.</p>
+          <p id="away-state" class="hint"><strong></strong></p>
+          <form id="away-form" class="stack">
+            <label>Status
+              <select name="mode">
+                <option value="back">At the desk</option>
+                <option value="leave">On leave</option>
+                <option value="unavailable">Not available right now</option>
+              </select></label>
+            <label>First day away <small>(leave blank: from now)</small> <input name="starts" type="date"></label>
+            <label>Last day away <small>(leave blank: until you set them back)</small> <input name="until" type="date"></label>
+            <label>Note <small>(kept on this page only)</small> <input name="note" maxlength="200" placeholder="e.g. back after the exams"></label>
+            <button class="btn btn-navy" type="submit">Save</button>
+          </form>
+        </div>
+        <div class="card" id="coord-card">
+          <h2>Programme coordinators</h2>
+          <p class="hint">Who visitors meet while the receptionist is away. The first one in the list is the one they are sent to.
+            Choose the person from the faculty list and their office room comes from the timetable, with a route on the kiosk
+            map; add an email address so they are told a visitor is coming.</p>
+          <ul id="co-list" class="list"></ul>
+          <form id="co-form" class="stack">
+            <label>Faculty member <select name="faculty_id" id="co-faculty"><option value="">Not on the list: type their name</option></select></label>
+            <label>Name <small>(as visitors should hear it)</small> <input name="name" maxlength="100" placeholder="Dr Ravi Kumar"></label>
+            <label>Programme <small>(optional)</small> <input name="programme" maxlength="80" placeholder="MSc AIML"></label>
+            <label>Room <small>(only if not linked to the faculty list)</small> <input name="room" maxlength="12" placeholder="874"></label>
+            <label>Email <small>(so they are told)</small> <input name="email" type="email" maxlength="200"></label>
+            <button class="btn btn-navy" type="submit">Add coordinator</button>
+          </form>
+        </div>
         <div class="card">
           <h2>Call the receptionist</h2>
           <p class="hint">When a visitor presses "Call the receptionist", or asks to speak to someone, this person gets an email

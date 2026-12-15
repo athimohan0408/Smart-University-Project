@@ -155,7 +155,7 @@ def test_speak_endpoint(client):
     # the test settings have the kiosk voice off, so the browser speaks instead
     assert client.get("/api/speak", params={"text": "Turn left and walk about 4 m."}).status_code == 404
     assert client.get("/api/speak", params={"text": ""}).status_code == 422
-    assert client.get("/api/speak", params={"text": "x" * 301}).status_code == 422
+    assert client.get("/api/speak", params={"text": "x" * 601}).status_code == 422
 
 
 def test_route_carries_the_walkthrough(client):

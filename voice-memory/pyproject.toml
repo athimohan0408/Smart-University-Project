@@ -16,6 +16,11 @@ dependencies = [
     "uvicorn>=0.29",
     "rapidfuzz>=3.6",    # matching a visitor's pick against clarification options
     "numpy>=1.26",
+    # Hindi, Kannada, Malayalam, Telugu and Tamil: offline machine translation (NLLB-200 run by CTranslate2, int8).
+    # No PyTorch is needed to run it (only to convert the model once, which rag-core's install already provides).
+    "ctranslate2>=4.0",
+    "sentencepiece>=0.2",
+    "huggingface-hub>=0.23",
 ]
 
 [project.optional-dependencies]
@@ -23,6 +28,7 @@ dependencies = [
 stt = ["faster-whisper>=1.0"]          # offline Whisper; downloads the model from Hugging Face on first use
 tts = ["piper-tts>=1.2"]               # offline neural voice; needs a voice .onnx file (see README)
 tts-basic = ["pyttsx3>=2.90"]          # uses the OS voice (espeak / SAPI5 / NSSpeech)
+tts-indic = ["transformers>=4.40", "torch>=2.1"]  # the Hindi/Kannada/Malayalam/Telugu/Tamil voices (Meta MMS-TTS, offline)
 audio = ["sounddevice>=0.4", "soundfile>=0.12"]   # microphone + speaker on the kiosk
 dev = ["pytest>=8", "python-multipart>=0.0.9"]
 

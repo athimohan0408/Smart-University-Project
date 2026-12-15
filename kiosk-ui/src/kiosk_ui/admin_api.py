@@ -13,14 +13,17 @@ import uuid
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from kiosk_ui.admin_store import (STATUS_LABELS, Absence, AdminStore, Announcement, Audience, Closure, FacultyStatus,
-                                   InfoEdit, LostItem, Receptionist, Role, RoomBooking, RoomOpening, User)
+from kiosk_ui.admin_store import (STATUS_LABELS, Absence, AdminStore, Announcement, Audience, Closure, CoordinatorEntry,
+                                   FacultyStatus, InfoEdit, LostItem, Receptionist, ReceptionStatus, Role, RoomBooking,
+                                   RoomOpening, User)
+from kiosk_ui.reception import coordinator_room
 from kiosk_ui.notices import DEFAULT_COLLECT, audiences, floor_classes
 from kiosk_ui.timetable import Timetables
 
@@ -29,6 +32,23 @@ LOCAL = {"127.0.0.1", "::1", "localhost", "testclient"}  # "testclient": FastAPI
 MAX_XLSX = 15 * 1024 * 1024
 MAX_PHOTO = 6 * 1024 * 1024
 _PHOTO_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+
+
+class ReceptionIn(BaseModel):
+    """The receptionist is away (``away: true``) or back (``away: false``)."""
+    away: bool
+    reason: Literal["leave", "unavailable"] = "leave"
+    starts: date | None = None
+    until: date | None = None
+    note: str | None = Field(default=None, max_length=200)
+
+
+class CoordinatorIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    programme: str | None = Field(default=None, max_length=80)
+    email: str | None = Field(default=None, max_length=200)
+    faculty_id: str | None = None
+    room: str | None = Field(default=None, max_length=12)
 
 
 class Login(BaseModel):
@@ -529,6 +549,94 @@ def create_admin_router(*, store: AdminStore, settings, kb, fmap, refresh_kiosk:
                                 f"Hello {r.name},\n\nThis is a test from the 8th Floor AI Receptionist, sent by "
                                 f"{user.name or user.username} from the admin page. When a visitor asks for help at "
                                 "the kiosk, you will get an email like this one with their questions.\n\n"
+                                "Sent automatically by the 8th Floor AI Receptionist. Replies to this email are not read.",
+                                "test")
+        return {"status": "queued", "id": mid}
+
+    # ---------- the receptionist's availability, and the programme coordinator who covers for them ----------
+    def coordinator_view(c: CoordinatorEntry) -> dict:
+        person = kb.directory.display.get(c.faculty_id or "")
+        return {**c.model_dump(), "room_resolved": coordinator_room(c, kb.directory), "linked_to": person}
+
+    @router.get("/reception")
+    def reception_state(_: User = Depends(admin_only)) -> dict:
+        today = date.today()
+        r = store.state.reception
+        return {
+            "status": r.model_dump(mode="json") if r else None,
+            "away_now": bool(r and r.away(today)),
+            "back_on": r.back_on().isoformat() if r and r.back_on() else None,
+            "coordinators": [coordinator_view(c) for c in store.state.coordinators],
+            "faculty": sorted(({"id": k, "name": v} for k, v in kb.directory.display.items()), key=lambda x: x["name"]),
+            "mail_ready": bool(mailer and mailer.ready()),
+        }
+
+    @router.put("/reception")
+    def set_reception(body: ReceptionIn, user: User = Depends(admin_only)) -> dict:
+        if not body.away:
+            store.state.reception = None
+            store.save()
+            store.log(user.username, "marked the receptionist as back at the desk")
+            return {"status": "available"}
+        if body.starts and body.until and body.until < body.starts:
+            raise HTTPException(status_code=422, detail="The last day away can't be before the first day.")
+        if body.until and body.until < date.today():
+            raise HTTPException(status_code=422, detail="The last day away has already passed.")
+        store.state.reception = ReceptionStatus(
+            available=False, reason=body.reason, starts=body.starts, until=body.until, note=_clean(body.note),
+            set_by=user.username, set_at=_utc())
+        store.save()
+        span = f"{body.starts or 'now'} to {body.until or 'until further notice'}"
+        store.log(user.username, "marked the receptionist as away",
+                  f"{'on leave' if body.reason == 'leave' else 'not available'}, {span}")
+        return {"status": "away"}
+
+    @router.post("/coordinators")
+    def add_coordinator(body: CoordinatorIn, user: User = Depends(admin_only)) -> dict:
+        if body.email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", body.email.strip()):
+            raise HTTPException(status_code=422, detail="That email address doesn't look right.")
+        if body.faculty_id and body.faculty_id not in kb.directory.display:
+            raise HTTPException(status_code=404, detail="No such faculty member.")
+        name = " ".join(body.name.split())
+        entry = CoordinatorEntry(id=uuid.uuid4().hex[:8], name=name, programme=_clean(body.programme),
+                                 email=(body.email or "").strip() or None, faculty_id=body.faculty_id or None,
+                                 room=(body.room or "").strip().casefold() or None)
+        store.state.coordinators.append(entry)
+        store.save()
+        store.log(user.username, "added a programme coordinator", f"{entry.name} ({entry.programme or 'any programme'})")
+        return {"id": entry.id}
+
+    @router.delete("/coordinators/{cid}")
+    def remove_coordinator(cid: str, user: User = Depends(admin_only)) -> dict:
+        found = next((c for c in store.state.coordinators if c.id == cid), None)
+        if found is None:
+            raise HTTPException(status_code=404, detail="No such coordinator.")
+        store.state.coordinators = [c for c in store.state.coordinators if c.id != cid]
+        store.save()
+        store.log(user.username, "removed a programme coordinator", found.name)
+        return {"status": "removed"}
+
+    @router.post("/coordinators/{cid}/main")
+    def make_main_coordinator(cid: str, user: User = Depends(admin_only)) -> dict:
+        found = next((c for c in store.state.coordinators if c.id == cid), None)
+        if found is None:
+            raise HTTPException(status_code=404, detail="No such coordinator.")
+        store.state.coordinators = [found, *(c for c in store.state.coordinators if c.id != cid)]
+        store.save()
+        store.log(user.username, "made a programme coordinator the one visitors are sent to", found.name)
+        return {"status": "main"}
+
+    @router.post("/coordinators/{cid}/test")
+    def test_coordinator(cid: str, user: User = Depends(admin_only)) -> dict:
+        found = next((c for c in store.state.coordinators if c.id == cid), None)
+        if found is None or not found.email:
+            raise HTTPException(status_code=409, detail="Save an email address for this coordinator first.")
+        if mailer is None:
+            raise HTTPException(status_code=503, detail="Email isn't available on this kiosk.")
+        mid = mailer.send_later(found.name, found.email, "Test from the 8th floor kiosk",
+                                f"Hello {found.name},\n\nThis is a test from the 8th Floor AI Receptionist, sent by "
+                                f"{user.name or user.username} from the admin page. While the receptionist is away, you "
+                                "will get an email like this one when a visitor is sent to you.\n\n"
                                 "Sent automatically by the 8th Floor AI Receptionist. Replies to this email are not read.",
                                 "test")
         return {"status": "queued", "id": mid}

@@ -525,3 +525,35 @@ body.easy .map .label.cabin { font-size: 21px; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .w { opacity: 1; }
 }
+
+/* languages: the buttons, and the notice while the receptionist is away */
+.lang-bar { display: flex; flex: none; flex-wrap: wrap; justify-content: center; gap: .35rem; align-self: center; margin: 0 auto .6rem;
+  padding: .3rem .4rem; border-radius: 999px; background: var(--glass-strong); border: 1px solid var(--line); }
+.lang-bar[hidden] { display: none; }
+.lang-btn { font: inherit; font-size: .95rem; padding: .35rem 1rem; border-radius: 999px; border: 1px solid transparent;
+  background: transparent; color: var(--ink); cursor: pointer; transition: background-color .15s; }
+.lang-btn:hover { background: rgba(255, 255, 255, .8); }
+.lang-btn[aria-pressed="true"] { background: var(--ink); color: #fff; font-weight: 700; }
+.reception-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; padding: 6px var(--gutter); text-align: center; font-size: .95rem; line-height: 1.35;
+  background: #fff4d6; color: #5a3d00; border-bottom: 2px solid #e0a800; font-size: 1rem; }
+.reception-bar strong { text-transform: uppercase; letter-spacing: .06em; font-size: .78rem; }
+.reception-bar .reception-go { font: inherit; font-weight: 700; padding: 4px 14px; border-radius: 999px; border: 0;
+  background: #14213d; color: #fff; cursor: pointer; }
+
+/* The Indian scripts are wider and need taller lines than English, so on the front page the same content takes more room
+   and pushed the question box and microphone off the screen. Scale it down so everything fits, as in English. */
+html:not([lang^="en"]) .top { padding-top: 6px; padding-bottom: 4px; }
+html:not([lang^="en"]) .lang-bar { margin-bottom: .35rem; padding: .2rem .3rem; }
+html:not([lang^="en"]) .lang-btn { padding: .25rem .85rem; font-size: .9rem; }
+html:not([lang^="en"]) .reception-bar { padding: 4px var(--gutter); font-size: .85rem; line-height: 1.3; gap: 2px 12px; }
+html:not([lang^="en"]) .reception-bar strong { font-size: .7rem; }
+html:not([lang^="en"]) .reception-bar .reception-go { padding: 2px 12px; font-size: .85rem; }
+html:not([lang^="en"]) body:not([data-view="chat"]) .orb { --orb: min(20vh, 34cqw, 15rem); }
+html:not([lang^="en"]) .intro h1 { font-size: clamp(1.5rem, min(3.4cqw, 5.2vh), 2.8rem); line-height: 1.25; letter-spacing: 0; }
+html:not([lang^="en"]) .lede { font-size: clamp(.9rem, min(1.4cqw, 2.1vh), 1.08rem); line-height: 1.5; max-width: 52rem; }
+html:not([lang^="en"]) .starters { gap: .35rem; margin-top: .2rem; }
+html:not([lang^="en"]) .starters-label { font-size: .82rem; }
+html:not([lang^="en"]) .chip { padding: .45em 1em; font-size: .9rem; }
+html:not([lang^="en"]) .chips { gap: .4rem; }
+html:not([lang^="en"]) .text-link { font-size: .85rem; padding: .1em 0; }
+html:not([lang^="en"]) .footnote { font-size: .75rem; }

@@ -24,11 +24,18 @@ Run: ``python -m kiosk_ui`` (api.host:api.port, default 127.0.0.1:8002), with vo
 
 ``from`` is where the route starts: ``kiosk`` (the default) or a lift / staircase in the map's ``starts``.
 
+Languages: a visitor may type or speak Hindi, Kannada, Malayalam, Telugu or Tamil; voice-memory understands it and
+answers in the same language (``turn.language``). The sentences this server writes itself (a route, a facility, a
+notice) are translated by voice-memory too, and ``/api/speak?lang=`` reads them in that language.
+- ``GET  /api/reception?lang=kn``  the "receptionist is away" notice for the screen, and who to meet instead
+- ``GET  /api/languages``          the languages on offer
+
 The browser only ever talks to this server, so voice-memory needs no CORS and can stay on localhost.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import socket
 import time
@@ -55,6 +62,7 @@ from kiosk_ui.places import PlaceBook, PlaceCard, PlaceSummary
 from kiosk_ui.free_rooms import RoomBook, asks_free_room
 from kiosk_ui.mailer import Mailer
 from kiosk_ui.notices import announcements_answer, asks_announcements, asks_lost_found, floor_classes, lost_found_answer
+from kiosk_ui import reception as reception_mod
 from kiosk_ui.students import StudentBook
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -105,10 +113,17 @@ class TurnIn(BaseModel):
     text: str = Field(min_length=1)
     chosen_option: bool = False  # the visitor tapped a clarification button instead of typing/speaking
     at: str | None = None  # a map place id from a sign's QR code: where this visitor is standing
+    language: str | None = None  # the language button the visitor tapped (typed words always win)
 
 
 class SessionIn(BaseModel):
     session_id: str = Field(min_length=1)
+    language: str | None = None
+
+
+class TranslateIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    language: str = Field(min_length=2, max_length=3)  # English text in, this language out
 
 
 class FeedbackIn(BaseModel):
@@ -194,6 +209,67 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
                           "\n".join(line for line in lines if line is not None), "receptionist_call")
         log.append("receptionist_emailed", session_id)
         return contact.name
+
+    def reception_ctx() -> dict | None:
+        """The receptionist's state for voice-memory: None while they are at the desk."""
+        return reception_mod.context(store, kb.directory, date.today())
+
+    def vm_translate(texts: list[str], lang: str) -> list[str]:
+        """English sentences this server wrote, in the visitor's language (voice-memory translates and checks them)."""
+        if lang in (None, "en") or not texts:
+            return texts
+        try:
+            r = http().post("/translate/batch", json={"texts": texts, "language": lang}, timeout=90)
+            r.raise_for_status()
+            return r.json()["texts"]
+        except (httpx.HTTPError, ValueError, KeyError):
+            return texts  # better the English sentence than none
+
+    def localize_turn(turn: dict, routes: list[Route], notes: list[str], lang: str) -> tuple[list[Route], list[str]]:
+        """Everything on screen that this server (not voice-memory) wrote: the directions, their names, the notices."""
+        if lang == "en":
+            return routes, notes
+        texts = [*notes]
+        for r in routes:
+            texts += [*r.steps, r.destination or "", r.origin_name or ""]
+        out = vm_translate([t for t in texts if t], lang)
+        it = iter(out)
+        notes = [next(it) for _ in notes]
+        done = []
+        for r in routes:
+            steps = [next(it) for _ in r.steps]
+            dest = next(it) if r.destination else r.destination
+            orig = next(it) if r.origin_name else r.origin_name
+            done.append(r.model_copy(update={"steps": steps, "destination": dest, "origin_name": orig}))
+        return done, notes
+
+    def notify_coordinator(session_id: str, ticket: str | None = None) -> str | None:
+        """The receptionist is away: email the programme coordinator that a visitor has been sent to them. Returns their
+        name when an email was queued."""
+        entry = reception_mod.main_coordinator(store)
+        if entry is None or not entry.email:
+            return None
+        if time.time() - emailed.get(f"coord:{session_id}", 0) < 120:
+            return entry.name
+        emailed[f"coord:{session_id}"] = time.time()
+        status = store.state.reception
+        now = datetime.now()
+        lines = ["A visitor at the 8th floor kiosk (Central Block) wanted the receptionist, who is "
+                 f"{'on leave' if status and status.reason == 'leave' else 'not available'}"
+                 f"{f' until {status.until:%a %d %b %Y}' if status and status.until else ''}. "
+                 "The kiosk has sent them to you, as the programme coordinator.", "",
+                 f"When: {now:%a %d %b %Y, %I:%M %p}".replace(" 0", " "), f"Kiosk: {settings.kiosk.id}"]
+        if ticket:
+            lines.append(f"Ticket: {ticket}")
+        asked = history.get(session_id, [])
+        lines += ["", "What they asked the kiosk:" if asked else "They asked for the receptionist before asking anything else."]
+        for i, (q, a) in enumerate(asked, 1):
+            lines += [f"{i}. {q}"] + ([f"   Kiosk answered: {a}"] if a else [])
+        lines += ["", "-- Sent automatically by the 8th Floor AI Receptionist. Replies to this email are not read."]
+        mailer.send_later(entry.name, entry.email, "A visitor at the 8th floor kiosk needs help",
+                          "\n".join(lines), "coordinator_call")
+        log.append("coordinator_emailed", session_id)
+        return entry.name
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -437,6 +513,8 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
                     "answer": SORRY, "speech": SORRY, "outcome": "error", "escalate": True,
                     "escalate_reason": "kiosk_upstream_error", "options": [], "room_ids": [], "latency_ms": {}}
             return TurnOut(turn=turn, routes=[], off_map_rooms=[])
+        lang = turn.get("language") or "en"
+        vm_answer = turn.get("answer")  # what voice-memory wrote: anything else in `answer` was written here, in English
         # where the visitor starts: what they told the receptionist ("from the lift"), else the sign they scanned
         start_place = fmap.origin_place((turn.get("origin") or {}).get("place_id")) or fmap.origin_place(at)
         origin_id = start_place.id if start_place else None
@@ -446,8 +524,16 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
                 and not answer_from_map(turn, origin_id) and not answer_which_person(turn, session_id)):
             turn["options"] = kb.directory.clarification_options(turn)
             turn["room_ids"] = list(dict.fromkeys([*(turn.get("room_ids") or []), *kb.directory.rooms_in_answer(turn)]))
-        if turn.get("outcome") == "handoff":  # "yes, call the receptionist": email them, as the button does
-            notify_receptionist(session_id, ticket_id(turn.get("ticket")))
+        if lang != "en" and turn.get("answer") != vm_answer:  # a route, a facility, a notice: written here in English
+            turn["answer"] = turn["speech"] = vm_translate([turn["answer"]], lang)[0]
+            if turn.get("options"):
+                turn["options"] = vm_translate(list(turn["options"]), lang)
+            turn["audio_wav_base64"] = None
+        if turn.get("outcome") == "handoff":  # "yes, call ...": email whoever was told, as the button does
+            if turn.get("handoff_to") == "coordinator":
+                notify_coordinator(session_id, ticket_id(turn.get("ticket")))
+            elif reception_ctx() is None:  # the receptionist is on leave: no email to them
+                notify_receptionist(session_id, ticket_id(turn.get("ticket")))
         remember(session_id, turn)
         if people := kb.directory.people_in_answer(turn):  # remembered for a "she" / "he" in the next question
             last_people[session_id] = people
@@ -459,6 +545,8 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
                 routes.append(dress(r))
             else:
                 off_map.append(rid)
+        notes = notices(turn, routes)
+        routes, notes = localize_turn(turn, routes, notes, lang)
         round_trip = round((time.perf_counter() - start) * 1000, 1)
         if chosen_option:
             log.append("option_chosen", session_id, option=transcript_hint)
@@ -466,14 +554,14 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
         log.append("turn", session_id, turn_id=turn.get("turn_id"),
                    question=_REQUEST_DIALOGUE if in_dialogue else turn.get("transcript"),
                    resolved_question=_REQUEST_DIALOGUE if in_dialogue else turn.get("question"),
-                   outcome=turn.get("outcome"), intent=turn.get("intent"), origin=origin_id,
+                   outcome=turn.get("outcome"), intent=turn.get("intent"), origin=origin_id, language=lang,
+                   handoff_to=turn.get("handoff_to"), reception_away=bool(turn.get("reception_away")),
                    escalate=turn.get("escalate"), escalate_reason=turn.get("escalate_reason"),
                    entities=turn.get("entities") or [], room_ids=turn.get("room_ids") or [],
                    route_shown=bool(routes), options_shown=len(turn.get("options") or []),
                    answered_by=turn.get("answered_by", "voice-memory"),
                    round_trip_ms=round_trip, upstream_total_ms=(turn.get("latency_ms") or {}).get("total"))
-        return TurnOut(turn=turn, routes=routes, off_map_rooms=off_map, position=position,
-                       notices=notices(turn, routes))
+        return TurnOut(turn=turn, routes=routes, off_map_rooms=off_map, position=position, notices=notes)
 
     @app.get("/", include_in_schema=False)
     def kiosk_page() -> HTMLResponse:
@@ -547,44 +635,122 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
         return Response(data, media_type="audio/wav", headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/speak", include_in_schema=False)
-    def speak(text: str = Query(min_length=1, max_length=300)) -> Response:
-        """A navigation step, spoken with the same voice as the answers (the walkthrough reads each step aloud)."""
+    def speak(text: str = Query(min_length=1, max_length=600), lang: str = Query(default="en", max_length=3)) -> Response:
+        """A navigation step, spoken with the same voice as the answers (the walkthrough reads each step aloud). In
+        Hindi, Kannada, Malayalam, Telugu or Tamil the voice comes from voice-memory; with no voice for that language
+        the screen's own text is read by the browser."""
+        if lang != "en":
+            try:
+                r = http().post("/speak", json={"text": text, "language": lang}, timeout=120)
+                if r.status_code == 200:
+                    return Response(r.content, media_type="audio/wav", headers={"Cache-Control": "max-age=3600"})
+            except httpx.HTTPError:
+                pass
+            raise HTTPException(status_code=404, detail="no voice for this language: the browser speaks instead")
         if (data := voice.wav(text)) is None:
             raise HTTPException(status_code=404, detail="no kiosk voice: the browser speaks instead")
         return Response(data, media_type="audio/wav", headers={"Cache-Control": "max-age=3600"})
+
+    notice_cache: dict[tuple, tuple[float, dict]] = {}
+
+    @app.get("/api/reception")
+    def reception_notice(lang: str = Query(default="en", max_length=3)) -> dict:
+        """Is the receptionist away? If so the notice, in the visitor's language, and who to meet instead (with a route
+        when that person's room is on the map). Shown on the welcome screen so visitors know before they ask."""
+        ctx = reception_ctx()
+        if ctx is None:
+            return {"away": False}
+        key = (json.dumps(ctx, sort_keys=True), lang)
+        hit = notice_cache.get(key)
+        if hit and time.time() - hit[0] < 60:
+            return hit[1]
+        out: dict = {"away": True, "reason": ctx["reason"], "back": ctx.get("back"), "language": lang, "coordinator": None}
+        try:
+            r = http().post("/reception/notice", json={"reception": ctx, "language": lang}, timeout=90)
+            r.raise_for_status()
+            out["text"], out["speech"] = r.json()["text"], r.json().get("speech", "")
+        except (httpx.HTTPError, ValueError, KeyError):  # voice-memory is down: the notice in English
+            out["text"] = out["speech"] = reception_mod.away_text(ctx)
+        c = ctx.get("coordinator")
+        if c:
+            out["coordinator"] = {"name": c["name"], "room": c.get("room"), "programme": c.get("programme")}
+            if c.get("room") and (route := fmap.route(f"room:{c['room'].casefold()}")) is not None:
+                out["coordinator"]["route_to"] = route.place_id
+        notice_cache[key] = (time.time(), out)
+        return out
+
+    @app.post("/api/translate")
+    def translate(body: TranslateIn) -> dict:
+        """An answer already on screen, in another language: the visitor tapped a different language button."""
+        return {"text": vm_translate([body.text], body.language)[0], "language": body.language}
+
+    @app.get("/api/languages")
+    def languages() -> dict:
+        try:
+            return http().get("/languages", timeout=10).json()
+        except (httpx.HTTPError, ValueError):
+            return {"enabled": False, "languages": [{"code": "en", "name": "English", "native": "English", "bcp47": "en-IN"}]}
 
     @app.post("/api/turn", response_model=TurnOut)
     def turn(body: TurnIn) -> TurnOut:
         # speak: False. The text comes back without waiting for the voice (seconds per sentence on this PC); the
         # screen then fetches the voice sentence by sentence from /api/speak, so it starts after the first one.
-        payload = {"session_id": body.session_id, "text": body.text, "speak": False}
+        payload = {"session_id": body.session_id, "text": body.text, "speak": False, "language": body.language,
+                   "reception": reception_ctx()}
+        payload = {k: v for k, v in payload.items() if v is not None}  # unset: the wire is exactly what it was before
         return finish_turn(body.session_id, lambda: http().post("/turn", json=payload), body.text, body.chosen_option,
                            body.at)
 
     @app.post("/api/turn/audio", response_model=TurnOut)
     async def turn_audio(session_id: str = Form(..., min_length=1), audio: UploadFile = File(...),
-                         at: str | None = Form(None)) -> TurnOut:
+                         at: str | None = Form(None), language: str | None = Form(None)) -> TurnOut:
         data = await audio.read()
         files = {"audio": ("speech.wav", data, "audio/wav")}
         form = {"session_id": session_id, "speak": "false"}  # the voice comes from /api/speak, as for /api/turn
+        if language:
+            form["language"] = language
+        if (ctx := reception_ctx()) is not None:
+            form["reception"] = json.dumps(ctx)
         return finish_turn(session_id, lambda: http().post("/turn/audio", data=form, files=files), None, False, at)
 
     @app.post("/api/receptionist")
     def receptionist(body: SessionIn) -> dict:
+        """"Talk to the receptionist". With the receptionist at the desk they are emailed; while they are away the
+        visitor is told so (in their language) and sent to the programme coordinator, who is emailed instead."""
         log.append("receptionist_button", body.session_id)
+        ctx = reception_ctx()
+        lang = body.language or "en"
         try:
-            response = http().post("/receptionist", json={"session_id": body.session_id})
+            payload = {"session_id": body.session_id, "language": body.language}
+            if ctx is not None:
+                payload["reception"] = ctx
+            response = http().post("/receptionist", json=payload)
             response.raise_for_status()
             out = response.json()
         except (httpx.HTTPError, ValueError) as exc:
             log.append("error", body.session_id, where="voice-memory /receptionist", detail=type(exc).__name__)
             out = {"status": "kiosk_upstream_error",
                    "message": "Please walk over to the receptionist at the desk; they will help you."}
-        name = notify_receptionist(body.session_id, ticket_id(out))
-        if name:
-            out["message"] = (f"I've sent a message to {name}, the receptionist, who will come to help you. "
-                              "Please wait here, or walk over to the desk.")
+            if ctx is not None and ctx.get("coordinator"):
+                c = ctx["coordinator"]
+                out["message"] = (f"The receptionist is away. You can meet {c['name']}, the programme coordinator"
+                                  f"{' in room ' + c['room'] if c.get('room') else ''}.")
+        if out.get("handoff_to") == "coordinator":
+            name = notify_coordinator(body.session_id, ticket_id(out))
             out["notified"] = name
+            if room := out.get("room_id"):
+                route = fmap.route(room)
+                if route is not None:
+                    route = dress(route)
+                    route = localize_turn({}, [route], [], lang)[0][0]
+                    out["route"] = route.model_dump()
+        elif ctx is None:
+            name = notify_receptionist(body.session_id, ticket_id(out))
+            if name:
+                english = (f"I've sent a message to {name}, the receptionist, who will come to help you. "
+                           "Please wait here, or walk over to the desk.")
+                out["message"] = vm_translate([english], lang)[0] if lang != "en" else english
+                out["notified"] = name
         return out
 
     @app.post("/api/session/reset")

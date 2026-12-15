@@ -26,8 +26,9 @@ class Transcript(BaseModel):
 
 
 class SpeechToText(Protocol):
-    def transcribe(self, audio: np.ndarray, sample_rate: int) -> Transcript:
-        """``audio``: mono float32 in [-1, 1]."""
+    def transcribe(self, audio: np.ndarray, sample_rate: int, language: str | None = None) -> Transcript:
+        """``audio``: mono float32 in [-1, 1]. ``language``: what the visitor is known to be speaking (a language button,
+        or the conversation so far); without it the language is worked out from the audio."""
         ...
 
 
@@ -39,21 +40,62 @@ def kb_prompt(kb: KBView, limit: int) -> str:
 
 
 class FasterWhisperSTT:
+    """Three models, because the large one is slow: a tiny one finds out which language is being spoken (about a second),
+    a small one transcribes English, and the large one is loaded, on first use, only for the Indian languages, where the
+    small one is not accurate enough. Loading it lazily also keeps its ~1 GB out of memory on a kiosk that only hears English."""
+
     def __init__(self, cfg: STTSettings, language: str, prompt: str | None = None):
+        import os
+
         from faster_whisper import WhisperModel  # optional extra: pip install -e .[stt]
 
-        self._model = WhisperModel(cfg.model, device=cfg.device, compute_type=cfg.compute_type)
+        self._cls = WhisperModel
+        self._threads = cfg.cpu_threads or min(8, os.cpu_count() or 4)
+        self._models: dict[str, object] = {}
         self._cfg = cfg
-        self._language = language
+        self._english_only = cfg.model.endswith(".en")
+        self._allowed = ["en"] if self._english_only else (cfg.languages or [language])
+        self._fast = cfg.fast_model or cfg.model
+        self._detect = cfg.detect_model or self._fast
         self._prompt = prompt
+        self._get(self._detect)  # the quick ones are wanted at once; the large one waits until someone needs it
+        self._get(self._fast)
 
-    def transcribe(self, audio: np.ndarray, sample_rate: int) -> Transcript:
+    def _get(self, name: str):
+        m = self._models.get(name)
+        if m is None:
+            m = self._models[name] = self._cls(name, device=self._cfg.device, compute_type=self._cfg.compute_type,
+                                               cpu_threads=self._threads)
+        return m
+
+    def _language(self, audio: np.ndarray, hint: str | None = None) -> str:
+        """Which of the allowed languages is being spoken: Whisper's own language scores, restricted to those (it
+        would otherwise sometimes pick a neighbour such as Marathi for Hindi, or Urdu)."""
+        if len(self._allowed) == 1:
+            return self._allowed[0]
+        if hint in self._allowed and hint != "en":  # chosen on the screen: do not let it guess a neighbour (Kannada as Tamil)
+            return hint
+        # no language chosen, or English (the default): listen. Someone may start speaking Hindi without touching the bar.
+        try:
+            _, _, probs = self._get(self._detect).detect_language(audio, language_detection_segments=1)
+            ranked = sorted(((p, code) for code, p in probs if code in self._allowed), reverse=True)
+            if ranked:
+                return ranked[0][1]
+        except Exception:  # noqa: BLE001 - detection failed: let transcribe() decide
+            pass
+        return hint if hint in self._allowed else self._allowed[0]
+
+    def transcribe(self, audio: np.ndarray, sample_rate: int, language: str | None = None) -> Transcript:
         if sample_rate != 16000:
             raise ValueError("faster-whisper expects 16 kHz audio (audio.sample_rate)")
         start = time.perf_counter()
-        segments, info = self._model.transcribe(
-            audio.astype(np.float32), language=self._language, beam_size=self._cfg.beam_size,
-            initial_prompt=self._prompt, vad_filter=True, condition_on_previous_text=False,
+        audio = audio.astype(np.float32)
+        language = self._language(audio, language)
+        model = self._get(self._fast if language == "en" else self._cfg.model)
+        # the KB-names prompt is English text: it helps English, and only confuses speech in another language
+        segments, info = model.transcribe(
+            audio, language=language, beam_size=self._cfg.beam_size,
+            initial_prompt=self._prompt if language == "en" else None, vad_filter=True, condition_on_previous_text=False,
         )
         segments = list(segments)
         text = " ".join(s.text.strip() for s in segments).strip()
@@ -67,7 +109,7 @@ class FasterWhisperSTT:
 class TextSTT:
     """No audio: for typed input and tests. ``transcribe`` is not used; the text goes straight in."""
 
-    def transcribe(self, audio: np.ndarray, sample_rate: int) -> Transcript:
+    def transcribe(self, audio: np.ndarray, sample_rate: int, language: str | None = None) -> Transcript:
         raise RuntimeError("stt.backend is 'text': send typed text, not audio")
 
 

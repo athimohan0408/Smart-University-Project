@@ -55,7 +55,10 @@ def settings(tmp_path):
         "handoff": s.handoff.model_copy(update={"tickets": tmp_path / "handoffs.jsonl"}),
         "metrics": s.metrics.model_copy(update={"turn_log": tmp_path / "turns.jsonl", "report": tmp_path / "m.md"}),
         "stt": s.stt.model_copy(update={"backend": "text"}),
-        "tts": s.tts.model_copy(update={"backend": "none"}),
+        "tts": s.tts.model_copy(update={"backend": "none", "indic": s.tts.indic.model_copy(update={"backend": "none"})}),
+        "language": s.language.model_copy(update={
+            "translator": s.language.translator.model_copy(update={"backend": "none", "warmup": False}),
+            "names_cache": tmp_path / "names.json", "translations_cache": tmp_path / "translations.jsonl"}),
     })
 
 

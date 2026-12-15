@@ -19,7 +19,7 @@ import json
 import secrets
 import threading
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
 
@@ -168,6 +168,41 @@ class Receptionist(BaseModel):
     email: str = Field(max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
+class ReceptionStatus(BaseModel):
+    """Is the receptionist at the desk? The office sets it from the admin dashboard when they are on leave or away; the
+    kiosk then tells visitors, and sends them to the programme coordinator. Back to normal by itself after ``until``."""
+    available: bool = False  # only stored while away: "available" is the absence of this record
+    reason: Literal["leave", "unavailable"] = "leave"
+    starts: date | None = None  # leave planned ahead: starts on this day (None: now)
+    until: date | None = None  # the last day away (None: until the office says they are back)
+    note: str | None = Field(default=None, max_length=200)
+    set_by: str = ""
+    set_at: str = ""
+
+    def away(self, today: date) -> bool:
+        if self.available:
+            return False
+        return (self.starts is None or today >= self.starts) and (self.until is None or today <= self.until)
+
+    def back_on(self) -> date | None:
+        """The first working day after ``until`` (the department works Monday to Saturday)."""
+        if self.until is None:
+            return None
+        day = self.until + timedelta(days=1)
+        return day + timedelta(days=1) if day.weekday() == 6 else day
+
+
+class CoordinatorEntry(BaseModel):
+    """A programme coordinator: who a visitor can meet instead of the receptionist. The first in the list is the one
+    visitors are sent to."""
+    id: str
+    name: str = Field(min_length=1, max_length=100)  # "Dr Ravi Kumar"
+    programme: str | None = Field(default=None, max_length=80)  # "MSc AIML"
+    email: str | None = Field(default=None, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    faculty_id: str | None = None  # "faculty:nisha-varghese": their office is then taken from the faculty sheet
+    room: str | None = Field(default=None, max_length=12)  # an 8th-floor room, when not linked to the sheet
+
+
 class State(BaseModel):
     announcements: list[Announcement] = []
     faculty_status: dict[str, FacultyStatus] = {}
@@ -181,6 +216,8 @@ class State(BaseModel):
     room_openings: list[RoomOpening] = []
     room_bookings: list[RoomBooking] = []
     receptionist: Receptionist | None = None
+    reception: ReceptionStatus | None = None
+    coordinators: list[CoordinatorEntry] = []
     absences: list[Absence] = []
 
 
