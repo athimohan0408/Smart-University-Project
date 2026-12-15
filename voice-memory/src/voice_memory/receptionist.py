@@ -42,7 +42,7 @@ from voice_memory.kb import KBView
 from voice_memory.memory import ConversationMemory, Rewrite
 from voice_memory.origins import OriginResolver
 from voice_memory.rag_client import RagClient, RagUnavailable
-from voice_memory.reception import ReceptionContext, away_text, coordinator_room_id, coordinator_told
+from voice_memory.reception import ReceptionContext, away_text, coordinator_room_id
 from voice_memory.speech.stt import SpeechToText
 from voice_memory.speech.tts import Speaker
 from voice_memory.tasks import TaskManager
@@ -203,6 +203,15 @@ class Receptionist:
 
     # ----------------------------------------------------------------------- entry points
 
+    def warm_up(self) -> None:
+        """The slow first-time work, done in the background when the service starts (``build_receptionist``) so no visitor
+        waits for it: the translator, every name in every script, the first sentence in each language, the voices."""
+        self.interp.warm_up()
+        try:
+            self.tts.warm_up()
+        except Exception:  # noqa: BLE001 - a voice that will not load falls back to the browser's, as before
+            pass
+
     def handle_audio(self, session_id: str, audio: np.ndarray, sample_rate: int, *, speak: bool = True,
                      language: str | None = None, reception: ReceptionContext | None = None) -> TurnResult:
         start = time.perf_counter()
@@ -210,13 +219,13 @@ class Receptionist:
         known = known if known and known != "en" else None  # English is the default: let the audio say otherwise
         transcript = self.stt.transcribe(audio, sample_rate, language=known) if known else self.stt.transcribe(audio, sample_rate)
         if not transcript.text.strip():
-            lang = language or transcript.language or self.interp.session_language(session_id)
+            lang = transcript.language or language or self.interp.session_language(session_id)
             lang = lang if lang in self.settings.language.supported else "en"
             turn = self._local(session_id, "", "Sorry, I didn't catch that. Could you say it again?", "no_speech",
                                start, {"stt": transcript.latency_ms}, False, source="voice")
             return self._localize(turn, lang, speak, start, {"stt": transcript.latency_ms}) if lang != "en" else \
                 self._speak_english(turn, speak, start)
-        return self.handle_text(session_id, transcript.text, speak=speak, language=language or transcript.language,
+        return self.handle_text(session_id, transcript.text, speak=speak, language=transcript.language or language,
                                 reception=reception, _start=start, _timings={"stt": transcript.latency_ms}, _source="voice")
 
     def handle_text(self, session_id: str, text: str, *, speak: bool = True, language: str | None = None,
@@ -273,7 +282,7 @@ class Receptionist:
                 if pending.to == "coordinator" and reception is not None and reception.away and reception.coordinator:
                     ticket = self.handoff.alert(session_id, pending.question, f"coordinator:{pending.reason}", pending.answer)
                     lap("handoff")
-                    told = coordinator_told(reception) if reception.coordinator.reachable else away_text(reception)
+                    told = away_text(reception)  # the kiosk adds that the receptionist was emailed, when it was
                     room = coordinator_room_id(reception)
                     return self._finish(session_id, text, text, [], None, told, told, "handoff", start, timings, speak,
                                         escalate=False, reason=None, options=[], ticket=ticket, source=_source,
@@ -323,7 +332,7 @@ class Receptionist:
                 to = "coordinator" if c is not None else "receptionist"
                 ticket = self.handoff.alert(session_id, question, "coordinator:visitor_button" if c else
                                             "receptionist_away:visitor_button", answer)
-                english = away_text(reception) + (" " + coordinator_told(reception) if c and c.reachable else "")
+                english = away_text(reception)
                 room = coordinator_room_id(reception)
             else:
                 to, room = "receptionist", None
@@ -346,7 +355,7 @@ class Receptionist:
             # "I want to talk to the receptionist": say who is here instead, and tell them if they can be told
             ticket = self.handoff.alert(session_id, question, "coordinator:user_requested" if c else
                                         "receptionist_away:user_requested", answer)
-            tail = coordinator_told(ctx) if c is not None and c.reachable else ""
+            tail = ""
             return tail, [ask_again], ticket, "coordinator" if c else "receptionist", [room] if room else [], away_text(ctx)
         said = f"{answer} {away_text(ctx)}".strip()  # on the screen too: a visitor reading it must see who can help
         if c is None:
@@ -620,11 +629,16 @@ def build_receptionist(settings: Settings, *, rag: RagClient | None = None) -> R
     from voice_memory.speech.stt import make_stt
     from voice_memory.speech.tts import make_tts
 
+    import threading
+
     kb = KBView.load(settings.kb.faculty_json, settings.kb.gazetteer)
-    return Receptionist(
+    receptionist = Receptionist(
         settings,
         kb=kb,
         rag=rag or make_rag_client(settings.rag),
         stt=make_stt(settings.stt, settings.speech.language, kb),
         tts=make_tts(settings.tts, settings.speech),
     )
+    if settings.language.enabled and settings.language.translator.warmup:
+        threading.Thread(target=receptionist.warm_up, daemon=True, name="warm-up").start()
+    return receptionist

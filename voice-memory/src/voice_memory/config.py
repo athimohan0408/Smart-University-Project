@@ -115,7 +115,8 @@ class TranslatorSettings(_Section):
     compute_type: str  # int8 | int8_float32 | float32
     threads: int  # CPU threads per translation (0: all)
     device: str
-    num_beams: int
+    num_beams: int  # fewer beams: a little faster for almost the same translation
+    nbest: int  # alternatives kept per sentence (the first that passes the checks is used); the beam is at least this wide
     max_new_tokens: int
     warmup: bool  # load it in the background when the service starts, so the first visitor never waits for it
 
@@ -138,7 +139,10 @@ class IndicTTSSettings(_Section):
     device: str
     models: dict[str, str]  # language code -> Hugging Face id
     speaking_rate: float
-    max_loaded: int  # voices kept in memory at once (each is ~150 MB); the least recently used is dropped first
+    max_loaded: int  # voices kept in memory at once (each is ~150 MB); the least recently used is dropped first.
+    #                  0 = automatic: all five on a computer with 12 GB or more, fewer on a smaller one
+    preload: list[str]  # languages whose voice is loaded in the background when the service starts (none: on first use)
+    reserve_mb: int  # preloading stops while less than this much memory is free, so the other models keep their room
 
 
 class SpeechSettings(_Section):
@@ -153,6 +157,7 @@ class STTSettings(_Section):
     fast_model: str  # English: a small model (a few seconds); "" = use `model` for everything
     detect_model: str  # which language is spoken: a tiny model (about 1 s); "" = use `fast_model`
     cpu_threads: int  # 0 = most of the cores
+    switch_confidence: float  # the audio overrules the language on screen when it is at least this sure of another one
     languages: list[str]  # the languages it may hear (it picks the likeliest of these by itself); one entry: that language only
     device: str
     compute_type: str

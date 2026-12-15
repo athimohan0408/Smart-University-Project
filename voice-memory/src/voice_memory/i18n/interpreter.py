@@ -62,6 +62,11 @@ _TITLE_WORD = {
     "ml": {"Dr": "ഡോ.", "Fr": "ഫാദർ", "Prof": "പ്രൊഫ."}, "te": {"Dr": "డా.", "Fr": "ఫాదర్", "Prof": "ప్రొ."},
     "ta": {"Dr": "டாக்டர்", "Fr": "பாதர்", "Prof": "பேராசிரியர்"},
 }
+# Spellings written by hand for names the model and the letter-by-letter fallback get wrong. Extend after a native
+# speaker has listened to the voice; a titled name ("Dr Cynthia T") is built from the title word and this spelling.
+_SPELLINGS = {
+    "Cynthia T": {"hi": "सिंथिया टी", "kn": "ಸಿಂಥಿಯಾ ಟಿ", "ml": "സിന്തിയ ടി", "ta": "சிந்தியா டி", "te": "సింథియా టి"},
+}
 _JOIN_WORD = {
     "and": {"hi": "और", "kn": "ಮತ್ತು", "ml": "കൂടാതെ", "te": "మరియు", "ta": "மற்றும்"},
     "or": {"hi": "या", "kn": "ಅಥವಾ", "ml": "അല്ലെങ്കിൽ", "te": "లేదా", "ta": "அல்லது"},
@@ -277,6 +282,9 @@ class NameBook:
     def script(self, name: str, lang: str) -> str:
         """``name`` ("Nisha Varghese") written in ``lang``'s script."""
         key = name.strip()
+        fixed = self._written(key, lang)
+        if fixed:
+            return fixed
         with self._lock:
             hit = self._data.get(lang, {}).get(key)
         if hit:
@@ -287,6 +295,16 @@ class NameBook:
             self._save()
         return rendered
 
+    @staticmethod
+    def _written(name: str, lang: str) -> str | None:
+        """A spelling written by hand, for the name or for the name behind a title."""
+        if name in _SPELLINGS:
+            return _SPELLINGS[name].get(lang)
+        title, _, rest = name.partition(" ")
+        if title in _TITLE_WORD.get(lang, {}) and rest in _SPELLINGS and _SPELLINGS[rest].get(lang):
+            return f"{_TITLE_WORD[lang][title]} {_SPELLINGS[rest][lang]}"
+        return None
+
     def _ask_translator(self, name: str, lang: str) -> str | None:
         """The model writes names well (it has seen them transliterated); keep its spelling only when, read back, it
         still sounds like the name: a model that *translates* a name ("Joy" -> "happiness") fails this."""
@@ -296,11 +314,37 @@ class NameBook:
             out = self._translator.translate([name], "en", lang)[0]
         except Exception:  # noqa: BLE001
             return None
+        return self._accept(name, out, lang)
+
+    @staticmethod
+    def _accept(name: str, out: str, lang: str) -> str | None:
         want = phonetic_key(re.sub(r"[^a-z]", "", name.casefold()))
         got = phonetic_key(to_latin(out, lang))
         if lang == "ta":
             want, got = fold_tamil(want), fold_tamil(got)
         return out if want and fuzz.ratio(want, got) >= 68 else None
+
+    def prefill(self, names: Iterable[str], languages: Iterable[str]) -> int:
+        """Write every name in every language now, one batch per language, instead of one slow translation per name the
+        first time a visitor meets it. Returns how many spellings were added."""
+        if self._translator is None or not self._translator.ready:
+            return 0
+        added = 0
+        for lang in languages:
+            with self._lock:
+                todo = [n for n in dict.fromkeys(x.strip() for x in names if x.strip()) if not self._data.get(lang, {}).get(n)]
+            if not todo:
+                continue
+            try:
+                outs = self._translator.translate(todo, "en", lang)
+            except Exception:  # noqa: BLE001 - each name is then done on demand, as before
+                continue
+            with self._lock:
+                for name, out in zip(todo, outs):
+                    self._data.setdefault(lang, {})[name] = self._accept(name, out, lang) or latin_to_script(name, lang)
+                    added += 1
+                self._save()
+        return added
 
     def _save(self) -> None:
         try:
@@ -319,6 +363,7 @@ class Interpreter:
         self._known_names = sorted({n for n in names}, key=len, reverse=True)  # full names without titles, longest first
         self._extra_names = extra_names
         self._cache = _LRU(cfg.cache_size)
+        self._alts = _LRU(512)  # (src, tgt, text) -> the model's alternatives, fetched together ahead of use
         self._disk = _Store(cfg.translations_cache, self._cache)
         self._letters: dict[str, dict[str, str]] = {}
         self._patterns: list[re.Pattern[str]] = []
@@ -499,10 +544,27 @@ class Interpreter:
         raise _Unsafe(text)
 
     def _alternatives(self, text: str, src: str, tgt: str) -> list[str]:
+        if (ahead := self._alts.get_((src, tgt, text))) is not None:
+            return ahead
         nbest = getattr(self.translator, "translate_nbest", None)
         if nbest is not None:
-            return [a for a in nbest([text], src, tgt, 3)[0] if a.strip()]
+            return [a for a in nbest([text], src, tgt, max(1, self.cfg.translator.nbest))[0] if a.strip()]
         return [o for o in self.translator.translate([text], src, tgt) if o.strip()]
+
+    def _prefetch(self, texts: list[str], src: str, tgt: str) -> None:
+        """Translate several sentences in ONE call to the model. A batch is much faster than the same sentences one after
+        another (the model works on them side by side); the results wait in ``_alts`` for ``_translate_checked``."""
+        todo = [t for t in dict.fromkeys(texts)
+                if self._cache.get_((src, tgt, t)) is None and self._alts.get_((src, tgt, t)) is None]
+        nbest = getattr(self.translator, "translate_nbest", None)
+        if len(todo) < 2 or nbest is None:
+            return  # one sentence: nothing to gain
+        try:
+            results = nbest(todo, src, tgt, max(1, self.cfg.translator.nbest))
+        except Exception:  # noqa: BLE001 - each sentence is then translated on its own, and reports its own failure
+            return
+        for text, alts in zip(todo, results):
+            self._alts.put((src, tgt, text), [a for a in alts if a.strip()])
 
     def _ok(self, source: str, out: str, tgt: str, must_keep: set[str]) -> bool:
         """The checks that stand between a translation and a visitor."""
@@ -549,10 +611,12 @@ class Interpreter:
         key = ("say", lang, english)
         if (hit := self._cache.get_(key)) is not None:
             return hit
-        sentences = [s for s in _SENTENCE_END.split(english) if s.strip()] or [english]
+        sentences = [s.strip() for s in _SENTENCE_END.split(english) if s.strip()] or [english]
+        prepared = {s: self._abstract(s) for s in sentences if re.search(r"[A-Za-z]", s) and phrases.match(s) is None}
+        self._prefetch([a[0] for a in prepared.values()], "en", lang)  # the whole answer in one go
         screen, speech, complete = [], [], True
         for sentence in sentences:
-            s = self._say_sentence(sentence.strip(), lang)
+            s = self._say_sentence(sentence, lang, prepared.get(sentence))
             screen.append(s[0])
             speech.append(s[1])
             complete &= s[2]
@@ -560,6 +624,37 @@ class Interpreter:
         if complete:
             self._cache.put(key, said)
         return said
+
+    def say_many(self, texts: list[str], lang: str) -> list[Said]:
+        """Several English texts (a route's steps, the notices under an answer) in ``lang``, translated together."""
+        if lang != "en":
+            skeletons = []
+            for text in texts:
+                text = text.strip()
+                if not text or phrases.match(text) is not None or self._cache.get_(("say", lang, text)) is not None:
+                    continue
+                for sentence in (x.strip() for x in _SENTENCE_END.split(text) if x.strip()):
+                    if re.search(r"[A-Za-z]", sentence) and phrases.match(sentence) is None:
+                        skeletons.append(self._abstract(sentence)[0])
+            self._prefetch(skeletons, "en", lang)
+        return [self.say(t, lang) for t in texts]
+
+    def warm_up(self, languages: Iterable[str] | None = None) -> None:
+        """Do the slow first-time work now, in the background, instead of during a visitor's first question: load the
+        translator, write every faculty name in every script, and run one sentence through each language both ways."""
+        langs = [x for x in (languages or self.cfg.supported) if x != "en"]
+        try:
+            if hasattr(self.translator, "warm_up") and not self.translator.ready:
+                self.translator.warm_up(background=False)
+            if not self.translator.ready:
+                return
+            self.book.prefill(self._known_names, langs)
+            for lang in langs:
+                self.say("The office is on the eighth floor. You can meet the coordinator there.", lang)
+                self._translate_checked(phrases.PHRASES["greet_1"][lang], lang, "en")
+            log.info("languages warmed up: %s", ", ".join(langs))
+        except Exception as exc:  # noqa: BLE001 - warming up is an optimisation: never a reason to fail
+            log.warning("warm-up stopped: %s", exc)
 
     def _phrase(self, m: phrases.Matched, lang: str) -> Said:
         """A hand-written phrase with its slots filled: a name keeps its Latin spelling on the screen (the title in the
@@ -578,13 +673,13 @@ class Interpreter:
         return Said(phrases.render(m.key, lang, **shown), self.spoken(phrases.render(m.key, lang, **said), lang), True,
                     "phrase")
 
-    def _say_sentence(self, sentence: str, lang: str) -> tuple[str, str, bool]:
+    def _say_sentence(self, sentence: str, lang: str, abstracted=None) -> tuple[str, str, bool]:
         if not re.search(r"[A-Za-z]", sentence):
             return sentence, sentence, True
         if (m := phrases.match(sentence)) is not None:
             p = self._phrase(m, lang)
             return p.text, p.speech, True
-        skeleton, names, times, numbers, emails = self._abstract(sentence)
+        skeleton, names, times, numbers, emails = abstracted or self._abstract(sentence)
         try:
             translated = self._translate_checked(skeleton, "en", lang, must_keep=set(_PLACEHOLDER.findall(skeleton)))
         except (_Unsafe, TranslatorUnavailable):

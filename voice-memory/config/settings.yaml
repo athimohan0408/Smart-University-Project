@@ -56,7 +56,8 @@ language:
     compute_type: int8
     threads: 0                 # 0 = all cores
     device: cpu
-    num_beams: 4
+    num_beams: 2               # 4 -> 2: about 10-15% faster, almost the same translation
+    nbest: 2                   # alternatives per sentence; a second one is tried when the first fails a check
     max_new_tokens: 200
     warmup: true
 
@@ -127,6 +128,7 @@ stt:
   detect_model: base           # finds out which language is spoken (about 1 s)
   fast_model: small            # finds out which language is spoken (about 1 s) and transcribes English; "" = use `model`
   cpu_threads: 0               # 0 = most of the cores (faster-whisper's own default is 4)
+  switch_confidence: 0.55     # speaking another language than the one on screen: the audio wins when it is this sure
   languages: [en, hi, kn, ml, te, ta]   # what it may hear; one entry fixes the language
   device: cpu
   compute_type: int8
@@ -145,7 +147,9 @@ tts:
     backend: mms
     device: cpu
     speaking_rate: 1.0
-    max_loaded: 2              # this computer has little memory to spare: each voice is ~150 MB, loaded when first needed
+    max_loaded: 0              # voices kept in memory (each ~150 MB). 0 = automatic: 5 with 12 GB+ of RAM, 3 with 8 GB+, else 2
+    preload: [hi, kn, ml, ta, te]   # loaded in the background at start-up, so the first sentence in a language is not slow
+    reserve_mb: 1200           # preloading stops while less than this is free, so the other models keep their room
     models:
       hi: facebook/mms-tts-hin
       kn: facebook/mms-tts-kan

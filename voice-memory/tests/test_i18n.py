@@ -276,3 +276,139 @@ def test_times_are_spoken_as_times_not_digit_by_digit():
             for m in range(0, 60):
                 out = speak_clocks(f"{h}:{m:02d}", lang)
                 assert not any(c.isdigit() or c == ":" for c in out), (lang, h, m, out)
+
+
+# ----------------------------------------------------------------------------- speed: batching, warming, voices
+
+
+class Counting:
+    """A translator that records every call to the model (the texts in it), to see what was batched."""
+
+    ready = True
+
+    def __init__(self, table):
+        self.table, self.batches = table, []
+
+    def translate(self, texts, src, tgt):
+        return [alts[0] for alts in self.translate_nbest(texts, src, tgt, 1)]
+
+    def translate_nbest(self, texts, src, tgt, n=3):
+        self.batches.append(list(texts))
+        return [list(self.table.get((src, tgt, t), [t])) for t in texts]
+
+
+@pytest.fixture
+def counting(settings, kb):
+    def build(table, **cfg):
+        language = settings.language.model_copy(update=cfg)
+        matcher = NameMatcher.from_kb(kb, auto_min=88, ask_min=80, margin=8, max_options=3)
+        interp = Interpreter(language, Counting(table), matcher=matcher, names=[p.name for p in kb.people.values()])
+        return interp, interp.translator
+    return build
+
+
+def test_a_multi_sentence_answer_is_translated_in_one_call(counting):
+    table = {("en", "kn", "The office is on the eighth floor."): ["ಕಚೇರಿ ಎಂಟನೇ ಮಹಡಿಯಲ್ಲಿದೆ."],
+             ("en", "kn", "Turn left at the lift."): ["ಲಿಫ್ಟ್ ಬಳಿ ಎಡಕ್ಕೆ ತಿರುಗಿ."],
+             ("en", "kn", "Walk to the end."): ["ಕೊನೆಯವರೆಗೆ ನಡೆಯಿರಿ."]}
+    interp, model = counting(table)
+    said = interp.say("The office is on the eighth floor. Turn left at the lift. Walk to the end.", "kn")
+    assert said.complete and "ಎಂಟನೇ" in said.text and "ಎಡಕ್ಕೆ" in said.text
+    assert len(model.batches) == 1 and len(model.batches[0]) == 3  # one call to the model, not three
+
+
+def test_say_many_translates_every_text_together(counting):
+    table = {("en", "ta", "Turn left."): ["இடது பக்கம் திரும்புங்கள்."], ("en", "ta", "Turn right."): ["வலது பக்கம் திரும்புங்கள்."]}
+    interp, model = counting(table)
+    out = interp.say_many(["Turn left.", "Turn right."], "ta")
+    assert [o.text for o in out] == ["இடது பக்கம் திரும்புங்கள்.", "வலது பக்கம் திரும்புங்கள்."]
+    assert len(model.batches) == 1
+
+
+def test_one_sentence_is_not_batched_and_a_cached_one_is_not_asked_again(counting):
+    interp, model = counting({("en", "hi", "Turn left."): ["बाएँ मुड़ें।"]})
+    interp.say("Turn left.", "hi")
+    interp.say("Turn left.", "hi")
+    assert len(model.batches) == 1 and model.batches[0] == ["Turn left."]
+
+
+def test_names_are_written_in_every_script_in_one_batch_per_language(counting):
+    interp, model = counting({})
+    names = ["Nisha Varghese", "Deepa V Jose"]
+    assert interp.book.prefill(names, ["hi", "kn"]) == 4
+    assert len(model.batches) == 2 and model.batches[0] == names  # one call per language, not one per name
+    assert interp.book.script("Nisha Varghese", "kn") and interp.book.prefill(names, ["hi", "kn"]) == 0  # remembered
+
+
+def test_warm_up_never_raises_and_fills_the_name_book(counting):
+    interp, model = counting({})
+    interp.warm_up(["hi"])  # the fake echoes English back: checks fail quietly, nothing is raised
+    assert interp.book.script(next(iter(interp._known_names)), "hi")
+
+
+def test_automatic_voice_limit_follows_the_computer_memory():
+    from voice_memory.speech.sysmem import automatic_voice_limit, memory_mb
+
+    assert automatic_voice_limit(16_000) == 5 and automatic_voice_limit(8_192) == 3
+    assert automatic_voice_limit(5_900) == 2 and automatic_voice_limit(None) == 2
+    total, available = memory_mb()
+    assert total is None or total > 0
+    assert available is None or available >= 0
+
+
+def test_voices_preload_only_while_memory_is_free(settings, monkeypatch):
+    from voice_memory.speech.tts import IndicVoices
+
+    cfg = settings.tts.indic.model_copy(update={"max_loaded": 5, "preload": ["hi", "kn", "ml"], "reserve_mb": 1000})
+    voices = IndicVoices(cfg)
+    loaded = []
+    monkeypatch.setattr(voices, "_ensure", lambda lang: loaded.append(lang) or (None, None))
+    voices._memory_mb = lambda: (16_000, 8_000)
+    voices.preload(background=False)
+    assert loaded == ["hi", "kn", "ml"]  # plenty of room: all of them
+    loaded.clear()
+    voices._memory_mb = lambda: (6_000, 500)
+    voices.preload(background=False)
+    assert loaded == []  # below the reserve: nothing is loaded, the first use loads it as before
+    assert IndicVoices(cfg.model_copy(update={"max_loaded": 0})).limit >= 2
+
+
+def test_hand_written_spellings_win_and_titles_are_composed(counting):
+    interp, _ = counting({})
+    assert interp.book.script("Cynthia T", "hi") == "सिंथिया टी"
+    assert interp.book.script("Dr Cynthia T", "kn") == "ಡಾ. ಸಿಂಥಿಯಾ ಟಿ"
+
+
+def test_a_sentence_already_spoken_is_not_synthesised_again(settings, monkeypatch):
+    from voice_memory.speech.tts import IndicVoices
+
+    voices = IndicVoices(settings.tts.indic)
+    voices._spoken[("hi", "नमस्ते")] = b"RIFFcached"
+    monkeypatch.setattr(voices, "_ensure", lambda lang: (_ for _ in ()).throw(AssertionError("the model was used")))
+    assert voices.wav("नमस्ते", "hi") == b"RIFFcached"
+
+
+def _stt_hearing(probs, hint_allowed=("en", "hi", "kn", "ml", "ta", "te")):
+    """A FasterWhisperSTT with a stand-in language detector (no models are loaded)."""
+    from types import SimpleNamespace
+
+    from voice_memory.speech.stt import FasterWhisperSTT
+
+    stt = object.__new__(FasterWhisperSTT)
+    stt._allowed = list(hint_allowed)
+    stt._cfg = SimpleNamespace(switch_confidence=0.55)
+    stt._detect = "d"
+    stt._get = lambda name: SimpleNamespace(detect_language=lambda audio, **kw: ("x", 0, list(probs.items())))
+    return stt
+
+
+def test_speaking_malayalam_overrules_a_screen_set_to_hindi():
+    stt = _stt_hearing({"ml": 0.85, "hi": 0.05, "ta": 0.05})
+    assert stt._language(None, "hi") == "ml"  # clearly Malayalam: the language on screen does not decide
+    assert stt._language(None, None) == "ml" and stt._language(None, "en") == "ml"
+
+
+def test_an_unsure_detection_keeps_the_language_chosen():
+    stt = _stt_hearing({"ta": 0.40, "kn": 0.35, "hi": 0.1})
+    assert stt._language(None, "kn") == "kn"  # Kannada is easily heard as Tamil: below the threshold, the choice stands
+    assert stt._language(None, None) == "ta"  # nothing chosen: the likeliest one

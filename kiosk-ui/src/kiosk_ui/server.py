@@ -196,6 +196,10 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
                  f"When: {now:%a %d %b %Y, %I:%M %p}".replace(" 0", " "), f"Kiosk: {settings.kiosk.id}"]
         if ticket:
             lines.append(f"Ticket: {ticket}")
+        if (ctx := reception_ctx()) is not None:  # marked away on the admin page: the visitor was pointed to the coordinator
+            c = ctx.get("coordinator")
+            lines += ["", "You are marked as away on the kiosk" + (f"; the visitor was told they can meet {c['name']}, "
+                                                                     "the programme coordinator." if c else ".")]
         asked = history.get(session_id, [])
         if asked:
             lines += ["", "What they asked the kiosk:"]
@@ -243,14 +247,6 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
             done.append(r.model_copy(update={"steps": steps, "destination": dest, "origin_name": orig}))
         return done, notes
 
-    def notify_coordinator(session_id: str, ticket: str | None = None) -> str | None:
-        """The receptionist is away: email the programme coordinator that a visitor has been sent to them. Returns their
-        name when an email was queued."""
-        entry = reception_mod.main_coordinator(store)
-        if entry is None or not entry.email:
-            return None
-        if time.time() - emailed.get(f"coord:{session_id}", 0) < 120:
-            return entry.name
         emailed[f"coord:{session_id}"] = time.time()
         status = store.state.reception
         now = datetime.now()
@@ -530,10 +526,7 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
                 turn["options"] = vm_translate(list(turn["options"]), lang)
             turn["audio_wav_base64"] = None
         if turn.get("outcome") == "handoff":  # "yes, call ...": email whoever was told, as the button does
-            if turn.get("handoff_to") == "coordinator":
-                notify_coordinator(session_id, ticket_id(turn.get("ticket")))
-            elif reception_ctx() is None:  # the receptionist is on leave: no email to them
-                notify_receptionist(session_id, ticket_id(turn.get("ticket")))
+            notify_receptionist(session_id, ticket_id(turn.get("ticket")))  # always the receptionist, away or not
         remember(session_id, turn)
         if people := kb.directory.people_in_answer(turn):  # remembered for a "she" / "he" in the next question
             last_people[session_id] = people
@@ -715,8 +708,8 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
 
     @app.post("/api/receptionist")
     def receptionist(body: SessionIn) -> dict:
-        """"Talk to the receptionist". With the receptionist at the desk they are emailed; while they are away the
-        visitor is told so (in their language) and sent to the programme coordinator, who is emailed instead."""
+        """"Talk to the receptionist". The receptionist is always emailed; while they are away the visitor is also
+        told so (in their language) and shown where to meet the programme coordinator."""
         log.append("receptionist_button", body.session_id)
         ctx = reception_ctx()
         lang = body.language or "en"
@@ -735,17 +728,19 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
                 c = ctx["coordinator"]
                 out["message"] = (f"The receptionist is away. You can meet {c['name']}, the programme coordinator"
                                   f"{' in room ' + c['room'] if c.get('room') else ''}.")
+        name = notify_receptionist(body.session_id, ticket_id(out))  # always the receptionist, away or not
         if out.get("handoff_to") == "coordinator":
-            name = notify_coordinator(body.session_id, ticket_id(out))
             out["notified"] = name
+            if name:  # the email to the receptionist is queued: say so, in the visitor's language
+                told = "I've let the receptionist know you are here."
+                out["message"] = f"{out.get('message', '')} {vm_translate([told], lang)[0] if lang != 'en' else told}".strip()
             if room := out.get("room_id"):
                 route = fmap.route(room)
                 if route is not None:
                     route = dress(route)
                     route = localize_turn({}, [route], [], lang)[0][0]
                     out["route"] = route.model_dump()
-        elif ctx is None:
-            name = notify_receptionist(body.session_id, ticket_id(out))
+        else:
             if name:
                 english = (f"I've sent a message to {name}, the receptionist, who will come to help you. "
                            "Please wait here, or walk over to the desk.")

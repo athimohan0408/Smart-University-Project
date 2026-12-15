@@ -147,7 +147,7 @@ async def translate_batch(request: TranslateBatch) -> dict:
     if request.language not in LANGUAGES:
         raise HTTPException(status_code=422, detail=f"language is one of {', '.join(LANGUAGES)}")
     r = receptionist()
-    return {"texts": await run_in_threadpool(lambda: [r.interp.say(t, request.language).text for t in request.texts]),
+    return {"texts": await run_in_threadpool(lambda: [x.text for x in r.interp.say_many(request.texts, request.language)]),
             "language": request.language}
 
 
@@ -216,7 +216,8 @@ async def health() -> dict:
     out = {"status": "ok", "faculty_known": len(r.kb.people), "stt": type(r.stt).__name__,
            "tts": type(r.tts._engine).__name__, "rag": None,
            "languages": {"enabled": r.interp.enabled, "translator_ready": r.interp.translator_ready,
-                         "translator_error": getattr(r.interp.translator, "error", None)}}
+                         "translator_error": getattr(r.interp.translator, "error", None),
+                         "voices_loaded": r.tts.indic_loaded}}
     try:
         out["rag"] = r.rag.health() if hasattr(r.rag, "health") else "inprocess"
     except Exception as exc:  # noqa: BLE001

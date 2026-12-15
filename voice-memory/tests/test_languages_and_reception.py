@@ -121,7 +121,7 @@ def test_saying_yes_tells_the_coordinator_and_shows_the_way(desk):
     desk.handle_text("k", "what is Dr Nisha Varghese's phone number?", speak=False, reception=ctx)
     turn = desk.handle_text("k", "yes please", speak=False, reception=ctx)
     assert turn.outcome == "handoff" and turn.handoff_to == "coordinator" and turn.room_ids == ["room:874"]
-    assert turn.answer == "I've let Dr Deepa V Jose know you are coming."
+    assert turn.answer.endswith("in room 874.") and "know you are coming" not in turn.answer  # no claim that the coordinator was emailed
     assert turn.ticket.reason == "coordinator:not_in_kb"
 
 
@@ -131,7 +131,7 @@ def test_asking_for_the_receptionist_while_away_does_not_send_them_to_the_desk(d
     assert turn.answer.startswith("The receptionist is on leave.") and "Dr Deepa V Jose" in turn.answer
     assert turn.handoff_to == "coordinator" and turn.ticket.reason == "coordinator:user_requested"
     assert turn.room_ids == ["room:874"] and turn.outcome == "handoff"
-    assert turn.speech.endswith("I've let Dr Deepa V Jose know you are coming.")
+    assert turn.speech.endswith("in room 874.")  # the kiosk adds that the receptionist was emailed
 
 
 def test_no_coordinator_set_says_to_wait_or_ask_at_the_desk(desk):
@@ -168,7 +168,7 @@ def test_the_away_message_is_in_the_visitors_language(desk):
 def test_the_button_while_away(desk):
     reply = desk.press_receptionist_button("k", reception=away(), language="kn")
     assert reply.handoff_to == "coordinator" and reply.room_id == "room:874" and reply.reason == "coordinator:visitor_button"
-    assert phrases.PHRASES["coord_notified"]["kn"].split("{")[0] in reply.message and reply.language == "kn"
+    assert reply.language == "kn" and phrases.PHRASES["away_leave"]["kn"] in reply.message  # who is away, in Kannada
 
 
 def test_the_button_with_the_receptionist_at_the_desk_is_as_before(desk, settings):

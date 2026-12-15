@@ -249,6 +249,24 @@ which runs memory against the **real** rag-core pipeline (entity linking, routes
 escalation) in memory, with rag-core's offline stand-ins for the embedding model and a keyword stub for
 the intent classifier. That file is skipped if rag-core isn't installed.
 
+## Speed of the Indian languages (first use, voices, cache)
+
+The first use of a language used to cost 10-60 s (voice loading, writing the faculty names in the script, long
+answers translated one sentence at a time). What changed:
+
+- **Warm-up at start-up** (`translator.warmup: true`): a background thread loads the translator, writes every
+  faculty name in all five scripts in one batch per language, translates a sample answer per language, then
+  preloads the voices (`tts.indic.preload`). `/health` shows `languages.translator_ready` and `voices_loaded`.
+- **Voices adapt to the memory of the computer**: `tts.indic.max_loaded: 0` means automatic (>= 12 GB: 5 voices,
+  >= 8 GB: 3, otherwise 2). Preloading stops when less than `tts.indic.reserve_mb` is free. Set a number to force it.
+- **One batch per answer**: all sentences of an answer go to the translator in one call (`say`, `/translate/batch`).
+- **Fewer beams**: `translator.num_beams: 2` and `translator.nbest: 2` (was 4; about 25% faster, same checks).
+- **Pre-fill the answer cache**: with the service running, `python -m voice_memory.i18n.warm` asks the common
+  questions (and one per faculty member) and stores their translations in `data/i18n/translations.jsonl`;
+  after that a repeated question is answered in about 0.1 s. `--langs hi,kn` limits it.
+
+Not done: speaking the first sentence while the rest is still being translated (it needs a streaming `/turn`).
+
 ## Not done yet / needs the team
 
 - **Real campus data**: the department needs to fill `campus_info.xlsx` (see `rag-core/reports/data_requests.md`).

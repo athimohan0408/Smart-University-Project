@@ -88,11 +88,6 @@ def away_text(ctx: ReceptionContext) -> str:
     return " ".join(away_sentences(ctx))
 
 
-def coordinator_told(ctx: ReceptionContext) -> str:
-    c = ctx.coordinator
-    return f"I've let {c.name} know you are coming." if c is not None else ""
-
-
 def coordinator_room_id(ctx: ReceptionContext) -> str | None:
     c = ctx.coordinator
     return f"room:{c.room.casefold()}" if c is not None and c.room else None

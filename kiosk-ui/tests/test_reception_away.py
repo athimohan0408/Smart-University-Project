@@ -173,14 +173,14 @@ def test_every_turn_tells_voice_memory_the_receptionist_is_away(office):
     assert "reception" not in office.vm.sent[-1][1]  # back at the desk: the request is exactly as it always was
 
 
-def test_asking_for_a_person_while_away_emails_the_coordinator_not_the_receptionist(office):
+def test_asking_for_a_person_while_away_still_emails_the_receptionist(office):
     go_on_leave(office)
     turn = office.post("/api/turn", json={"session_id": "v", "text": "I want to talk to a person"}).json()["turn"]
-    assert turn["handoff_to"] == "coordinator"
+    assert turn["handoff_to"] == "coordinator"  # the visitor is shown where to meet the coordinator...
     [(name, to, subject, body)] = wait_for_sent(office)
-    assert (name, to) == ("Dr Nisha Varghese", "nisha@example.edu") and "on leave" in body
-    assert "Ticket: T5" in body and "programme coordinator" in body
-    assert all(m[1] != "receptionist@example.edu" for m in office.mails.sent)
+    assert to == "receptionist@example.edu"  # ...and the receptionist is the one who receives the email
+    assert "Ticket: T5" in body and "marked as away" in body and "Dr Nisha Varghese" in body
+    assert all(m[1] != "nisha@example.edu" for m in office.mails.sent)
 
 
 def test_with_the_receptionist_at_the_desk_nothing_changes(office):
@@ -192,16 +192,16 @@ def test_with_the_receptionist_at_the_desk_nothing_changes(office):
     assert to == "receptionist@example.edu"
 
 
-def test_the_button_while_away_sends_the_visitor_to_the_coordinator_with_a_route(office):
+def test_the_button_while_away_shows_the_coordinator_with_a_route_and_emails_the_receptionist(office):
     go_on_leave(office)
     r = office.post("/api/receptionist", json={"session_id": "v", "language": "kn"}).json()
-    assert r["handoff_to"] == "coordinator" and r["notified"] == "Dr Nisha Varghese"
-    assert r["message"] == "away: Dr Nisha Varghese"
+    assert r["handoff_to"] == "coordinator" and r["notified"] == "Varshitha"
+    assert r["message"].startswith("away: Dr Nisha Varghese") and "[kn] I've let the receptionist know" in r["message"]
     assert r["route"]["place_id"] == "room:874" and r["route"]["steps"][0].startswith("[kn] ")  # directions in Kannada
     path, body = [x for x in office.vm.sent if x[0] == "/receptionist"][-1]
     assert body["language"] == "kn" and body["reception"]["coordinator"]["room"] == "874"
     [(name, to, *_)] = wait_for_sent(office)
-    assert to == "nisha@example.edu"
+    assert to == "receptionist@example.edu"
 
 
 def test_the_button_with_no_coordinator_email_still_tells_the_visitor(office):
@@ -209,9 +209,9 @@ def test_the_button_with_no_coordinator_email_still_tells_the_visitor(office):
     office.post("/api/admin/coordinators", json={"name": "Dr Someone", "room": "881"})
     office.put("/api/admin/reception", json={"away": True, "reason": "unavailable"})
     r = office.post("/api/receptionist", json={"session_id": "v"}).json()
-    assert r["handoff_to"] == "coordinator" and r["notified"] is None
-    clock.sleep(0.2)
-    assert office.mails.sent == []  # nobody to email: nothing is claimed, and the receptionist on leave is left alone
+    assert r["handoff_to"] == "coordinator" and r["notified"] == ME["name"]
+    [(_, to, *_)] = wait_for_sent(office)
+    assert to == "receptionist@example.edu"  # the coordinator needs no email address: the receptionist gets it either way
 
 
 def test_the_notice_for_the_welcome_screen(office):

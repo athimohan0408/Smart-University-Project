@@ -73,14 +73,16 @@ class FasterWhisperSTT:
         would otherwise sometimes pick a neighbour such as Marathi for Hindi, or Urdu)."""
         if len(self._allowed) == 1:
             return self._allowed[0]
-        if hint in self._allowed and hint != "en":  # chosen on the screen: do not let it guess a neighbour (Kannada as Tamil)
-            return hint
-        # no language chosen, or English (the default): listen. Someone may start speaking Hindi without touching the bar.
+        # Always listen: a visitor may change language mid-conversation, with or without touching the language bar. What was
+        # chosen (the button, or the conversation so far) decides only when the audio is not clearly another language.
         try:
             _, _, probs = self._get(self._detect).detect_language(audio, language_detection_segments=1)
             ranked = sorted(((p, code) for code, p in probs if code in self._allowed), reverse=True)
             if ranked:
-                return ranked[0][1]
+                top_p, top = ranked[0]
+                if hint in self._allowed and hint != "en" and top != hint and top_p < self._cfg.switch_confidence:
+                    return hint  # not sure it is another language: keep the one chosen (Kannada is often heard as Tamil)
+                return top
         except Exception:  # noqa: BLE001 - detection failed: let transcribe() decide
             pass
         return hint if hint in self._allowed else self._allowed[0]
